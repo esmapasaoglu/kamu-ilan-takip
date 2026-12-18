@@ -16,6 +16,8 @@ from . import bulut
 from .profile import Profil
 
 BEN = "ben"
+# GitHub'ın yurt dışındaki sunucularına kapalı siteler: bilgisayar açıkken bunların ilanları buluta gönderilir
+HAVUZ_KAYNAKLARI = ("Kariyer Kapısı", "SBB Kamu İlan")
 _PENCERESIZ = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -145,6 +147,46 @@ class Kisiler:
         """Tüm kişileri GitHub'daki gizli ayara gönderir."""
         a = self.oku()
         self.gh("secret", "set", "PROFILLER_JSON", "--repo", a["depo"], girdi=self.gizli_icerik())
+
+    # ------------------------------------------------------------ hibrit: engellenen sitelerin ilanları
+    def havuz_anahtari(self) -> str:
+        a = self.oku()
+        if not a.get("havuz_anahtar"):
+            a["havuz_anahtar"] = bulut.b64u(secrets.token_bytes(32))
+            self.gh("secret", "set", "HAVUZ_ANAHTAR", "--repo", a["depo"], girdi=a["havuz_anahtar"])
+            self.yaz(a)
+        return a["havuz_anahtar"]
+
+    def havuz_gonder(self, ilanlar: list, tetikle: bool = True) -> int:
+        """Bilgisayarın okuyabildiği (bulutun okuyamadığı) sitelerin ilanlarını şifreli olarak 'havuz' dalına yükler."""
+        import base64
+        import tempfile
+        from datetime import datetime
+        secilen = [i for i in ilanlar if i.kaynak in HAVUZ_KAYNAKLARI]
+        if not secilen:
+            return 0
+        kayit = [{"kaynak": i.kaynak, "baslik": i.baslik, "kurum": i.kurum, "url": i.url, "il": i.il,
+                  "son_tarih": i.son_tarih.isoformat() if i.son_tarih else None, "tur": i.tur, "detay": i.detay}
+                 for i in secilen]
+        veri = {"tarih": datetime.now().astimezone().isoformat(timespec="minutes"),
+                "kaynaklar": sorted({i.kaynak for i in secilen}), "ilanlar": kayit}
+        paket = bulut.sifrele(veri, self.havuz_anahtari())
+        a = self.oku()
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "havuz.json").write_text(json.dumps(paket), encoding="utf-8")
+            ortak = ["-c", "user.name=kamu-ilan-takip", "-c", "user.email=kamu-ilan-takip@users.noreply.github.com",
+                     "-c", "credential.https://github.com.helper=",
+                     "-c", "credential.https://github.com.helper=!gh auth git-credential"]
+            for komut in (["init", "-q", "-b", "havuz"], ["add", "havuz.json"],
+                          ["commit", "-qm", f"Havuz {veri['tarih'][:10]}"],
+                          ["push", "-qf", f"https://github.com/{a['depo']}.git", "havuz"]):
+                r = subprocess.run(["git", *ortak, *komut], cwd=t, capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", creationflags=_PENCERESIZ)
+                if r.returncode != 0:
+                    raise RuntimeError(f"git {komut[0]}: {(r.stderr or r.stdout).strip()[:300]}")
+        if tetikle:
+            self.tara("tara")
+        return len(secilen)
 
     def tara(self, islem: str = "tara") -> None:
         a = self.oku()

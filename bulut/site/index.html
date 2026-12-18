@@ -119,6 +119,7 @@ function ciz() {
       <button class="dugme" id="yenileDugme">↻ Yenile</button>
     </div>
     ${r.hatalar.map(h => `<div class="uyari">Okunamadı: ${kac(h)}</div>`).join("")}
+    ${(r.bilgi || []).length ? `<p class="not">💻 ${r.bilgi.map(kac).join(" · ")}</p>` : ""}
     ${(m.bildirim_hatalari || []).map(h => `<div class="uyari">Bildirim: ${kac(h)}</div>`).join("")}
     <h2>Uygun ilanlar <small>${normal.length} · seçici buldu, denetçi kadro şartlarını doğruladı</small></h2>
     ${normal.map(kart).join("") || '<div class="bos">Profiline uyan ilan yok.</div>'}

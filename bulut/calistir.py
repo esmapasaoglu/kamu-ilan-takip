@@ -48,6 +48,32 @@ def _gonder(aboneler: list[dict], baslik: str, govde: str) -> tuple[int, list[st
     return bulut.push_gonder(aboneler, baslik, govde, os.environ["VAPID_OZEL"], site, url=site)
 
 
+HAVUZ_EN_ESKI_SAAT = 36
+
+
+def havuz_oku(yol: Path) -> tuple[list, str]:
+    """Bilgisayarın gönderdiği (bulutun okuyamadığı sitelerin) ilanları; 36 saatten eskiyse kullanılmaz."""
+    from datetime import date
+    from ilan_takip.models import Ilan
+    anahtar = os.environ.get("HAVUZ_ANAHTAR")
+    if not (anahtar and yol.exists()):
+        return [], ""
+    try:
+        veri = bulut.coz(json.loads(yol.read_text(encoding="utf-8")), anahtar)
+        tarih = datetime.fromisoformat(veri["tarih"])
+    except Exception as e:
+        log.warning("Bilgisayardan gelen ilanlar okunamadı: %s", e)
+        return [], ""
+    yas = (datetime.now(TR) - tarih).total_seconds() / 3600
+    if yas > HAVUZ_EN_ESKI_SAAT:
+        log.info("Bilgisayardan gelen ilanlar %.0f saat önceki; kullanılmıyor.", yas)
+        return [], ""
+    ilanlar = [Ilan(kaynak=d["kaynak"], baslik=d["baslik"], kurum=d.get("kurum", ""), url=d.get("url", ""),
+                    il=d.get("il"), son_tarih=date.fromisoformat(d["son_tarih"]) if d.get("son_tarih") else None,
+                    tur=d.get("tur", ""), detay=d.get("detay", "")) for d in veri["ilanlar"]]
+    return ilanlar, veri["tarih"]
+
+
 def _durum_oku(yol: Path) -> dict:
     try:
         return json.loads(yol.read_text(encoding="utf-8"))
@@ -86,7 +112,7 @@ def _kisi_dosyasi(site: Path, kisi: dict, sonuc: dict | None, meta: dict) -> Non
         json.dumps(bulut.sifrele(veri, kisi["anahtar"])), encoding="utf-8")
 
 
-def tara(durum_yolu: Path, site: Path) -> int:
+def tara(durum_yolu: Path, site: Path, havuz_yolu: Path = Path("havuz.json")) -> int:
     from ilan_takip.runner import coklu_calistir
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", stream=sys.stdout)
@@ -105,8 +131,9 @@ def tara(durum_yolu: Path, site: Path) -> int:
 
     sirasi_gelen = set(sirasi_gelenler(simdi, kisiler, durum))
     profiller = {k: profil_coz(v["profil"]) for k, v in kisiler.items()}
+    ek, ek_tarih = havuz_oku(havuz_yolu)
     toplam, hatalar, sonuclar = coklu_calistir(
-        profiller, VERI, {k: set(kd[k]["bildirilen"]) for k in kisiler})
+        profiller, VERI, {k: set(kd[k]["bildirilen"]) for k in kisiler}, ek, ek_tarih)
 
     site_kabugu(site)
     if not toplam:
@@ -153,8 +180,9 @@ def main() -> int:
     a.add_argument("islem", choices=["tara", "deneme"])
     a.add_argument("--durum", default="durum.json")
     a.add_argument("--site", default="_site")
+    a.add_argument("--havuz", default="havuz.json")
     g = a.parse_args()
-    return tara(Path(g.durum), Path(g.site)) if g.islem == "tara" else deneme()
+    return tara(Path(g.durum), Path(g.site), Path(g.havuz)) if g.islem == "tara" else deneme()
 
 
 if __name__ == "__main__":

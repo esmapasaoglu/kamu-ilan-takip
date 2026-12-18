@@ -34,6 +34,8 @@ jobs:
       - name: Önceki durumu al
         run: |
           git fetch --depth=1 origin durum 2>/dev/null && git show FETCH_HEAD:durum.json > durum.json || echo '{}' > durum.json
+          # Bilgisayarın gönderdiği, buluttan erişilemeyen sitelerin ilanları (varsa)
+          git fetch --depth=1 origin havuz 2>/dev/null && git show FETCH_HEAD:havuz.json > havuz.json || true
 
       - name: Zamanı geldi mi?
         id: zaman
@@ -80,7 +82,8 @@ jobs:
           VAPID_OZEL: ${{ secrets.VAPID_OZEL }}
           VAPID_ACIK: ${{ secrets.VAPID_ACIK }}
           SITE_URL: ${{ secrets.SITE_URL }}
-        run: python bulut/calistir.py tara --durum durum.json --site _site
+          HAVUZ_ANAHTAR: ${{ secrets.HAVUZ_ANAHTAR }}
+        run: python bulut/calistir.py tara --durum durum.json --site _site --havuz havuz.json
 
       - name: Durumu kaydet
         if: steps.zaman.outputs.calis == 'true'

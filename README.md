@@ -3,6 +3,23 @@
 Kariyer Kapısı, SBB Kamu İlan, İŞKUR ve ilan.gov.tr'deki kamu personel alım ilanlarını her gün tarar,
 KPSS puanınıza, bölümünüze, tercih ettiğiniz illere ve diğer şartlara göre eler, uyanları telefonunuza bildirir.
 
+## Ekran görüntüleri
+
+<sub>Görüntüler örnek bir profil ve sahte anahtarlarla alınmıştır; gerçek kişi bilgisi içermez.</sub>
+
+| Bilgisayar: ilan listesi | Telefon (ana ekrandaki uygulama) |
+|---|---|
+| <img src="docs/ekran/bilgisayar-ilanlar.png" alt="Bilgisayarda uygun ilanlar listesi" width="560"> | <img src="docs/ekran/telefon-liste.png" alt="Telefonda ilan listesi ve bildirim düğmesi" width="260"> |
+
+| Bilgisayar: profil | Bilgisayar: telefonlar ve kişiler |
+|---|---|
+| <img src="docs/ekran/bilgisayar-profil.png" alt="Profil formu" width="420"> | <img src="docs/ekran/bilgisayar-telefonlar.png" alt="Kişiler, QR kodu ve bildirim kodu ekleme" width="420"> |
+
+- **İlan listesi:** Seçici bölüm, KPSS, il ve eğitim şartlarına bakar; denetçi ilan metnindeki kadro satırını
+  yeniden kontrol edip alıntılar. Kesin olmayanlar turuncu **Kontrol et** bölümüne düşer.
+- **Telefon:** Ana ekrana eklenen uygulama; bildirimler doğrudan buraya gelir.
+- **Telefonlar sekmesi:** Birden çok kişi eklenir; her kişinin kendi profili, QR kodu ve telefonları olur.
+
 ## Masaüstü uygulaması (önerilen)
 
 Masaüstündeki **Kamu İlan Takip** simgesine çift tıkla. Tarayıcıda uygulama ekranı açılır
@@ -117,6 +134,14 @@ listesini göremez. Anahtarlar bilgisayarda `bulut_ayar.json` dosyasındadır (d
 gh auth refresh -h github.com -s workflow
 python bulut/kurulum.py kur kamu-ilan-takip
 ```
+
+### Engellenen siteler: hibrit çalışma
+
+Kariyer Kapısı ve SBB Kamu İlan, GitHub'ın yurt dışındaki sunucularından gelen erişimi kabul etmiyor
+(İŞKUR ve ilan.gov.tr sorunsuz). Bu yüzden **bilgisayar açıkken** her günlük taramada bu iki sitenin ilanları
+(şart metinleriyle birlikte) şifrelenip depodaki `havuz` dalına gönderilir ve bulut taraması yeniden başlatılır;
+bulut bunları kendi taramasına ekler. Bilgisayar 36 saatten uzun süre kapalı kalırsa bulut yalnız İŞKUR ve
+ilan.gov.tr ile çalışır ve listede/bildirimde bu iki sitenin eklenemediğini yazar.
 
 ### Kişi ve telefon ekleme: bilgisayardaki uygulamada 📱 Telefonlar sekmesi
 

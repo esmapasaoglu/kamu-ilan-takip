@@ -214,8 +214,23 @@ def calistir(profil: Profil, veri_dizini: Path, gonder: bool = True, hepsi: bool
 
     if ilanlar:  # hiçbir site okunamadıysa eski listeyi koru
         _kaydet(veri_dizini, depo, datetime.now().isoformat(timespec="seconds"), ilanlar, uygun, red, hatalar)
+        _havuza_gonder(veri_dizini.parent, ilanlar)
     return {"toplam": len(ilanlar), "uygun": uygun, "yeni": yeni, "red": red, "hatalar": hatalar,
             "gonderilen": gonderilen, "rapor": rapor_yolu, "kopyalar": kopyalar}
+
+
+def _havuza_gonder(proje: Path, ilanlar: list[Ilan]) -> None:
+    """Bulut sürümü kuruluysa, bulutun okuyamadığı sitelerin ilanlarını buluta gönder (hibrit)."""
+    if not (proje / "bulut_ayar.json").exists():
+        return
+    try:
+        from .bulut_kisiler import Kisiler
+        k = Kisiler(proje)
+        if k.var():
+            n = k.havuz_gonder(ilanlar)
+            log.info("Buluta %d ilan gönderildi (Kariyer Kapısı / SBB)", n)
+    except Exception as e:
+        log.warning("Engellenen sitelerin ilanları buluta gönderilemedi: %s", e)
 
 
 # ---------------------------------------------------------------- çoklu profil (bulut)
@@ -245,8 +260,8 @@ def _profile_gore(ilanlar: list[Ilan], p: Profil) -> list[Ilan]:
     return sonuc
 
 
-def coklu_calistir(profiller: dict[str, Profil], veri_dizini: Path,
-                   bildirilen: dict[str, set[str]]) -> tuple[int, list[str], dict[str, dict]]:
+def coklu_calistir(profiller: dict[str, Profil], veri_dizini: Path, bildirilen: dict[str, set[str]],
+                   ek: list[Ilan] | None = None, ek_tarih: str = "") -> tuple[int, list[str], dict[str, dict]]:
     """Siteleri bir kez tarar, her profili ayrı değerlendirir. Bildirim göndermez.
     Dönüş: (toplam ilan, hatalar, {kimlik: {uygun, red, kopyalar, yeni, son}})  son: son.json biçiminde sonuç."""
     veri_dizini.mkdir(parents=True, exist_ok=True)
@@ -254,7 +269,22 @@ def coklu_calistir(profiller: dict[str, Profil], veri_dizini: Path,
     depo.temizle()
     bugun = date.today()
     ilanlar, hatalar = topla(birlesik_profil(list(profiller.values())))
-    log.info("Toplam %d tekil ilan · %d profil", len(ilanlar), len(profiller))
+    # Hibrit: bulutun okuyamadığı siteler için bilgisayarın gönderdiği ilanlar
+    bilgi: list[str] = []
+    okunamayan = {h.split(":")[0] for h in hatalar}
+    mevcut = {i.kimlik for i in ilanlar}
+    for kaynak in sorted(okunamayan):
+        gelen = [i for i in (ek or []) if i.kaynak == kaynak and i.kimlik not in mevcut]
+        if gelen:
+            for i in gelen:
+                depo.detay_kaydet(i.kimlik, i.detay or "")
+            ilanlar += gelen
+            hatalar = [h for h in hatalar if not h.startswith(kaynak + ":")]
+            bilgi.append(f"{kaynak}: {len(gelen)} ilan bilgisayardan ({ek_tarih[:16].replace('T', ' ')})")
+        else:
+            hatalar = [h if not h.startswith(kaynak + ":") else
+                       f"{kaynak} (yurt dışından erişilemiyor; bilgisayar kapalı olduğu için eklenemedi)" for h in hatalar]
+    log.info("Toplam %d tekil ilan · %d profil · %s", len(ilanlar), len(profiller), "; ".join(bilgi) or "havuz yok")
 
     adaylar: dict[str, Ilan] = {}
     for p in profiller.values():
@@ -275,7 +305,7 @@ def coklu_calistir(profiller: dict[str, Profil], veri_dizini: Path,
             d = _sonuc_dict(s, depo)
             d["bildirildi"] = s.ilan.kimlik in gecmis
             return d
-        son = {"tarih": tarih, "toplam": len(ilanlar), "hatalar": hatalar,
+        son = {"tarih": tarih, "toplam": len(ilanlar), "hatalar": hatalar, "bilgi": bilgi,
                "uygun": [sd(s) for s in uygun], "elenen": [sd(s) for s in red]}
         log.info("Profil %s: uygun %d (yeni %d)", kimlik[:6], len(uygun), len(yeni))
         sonuclar[kimlik] = {"uygun": uygun, "red": red, "kopyalar": kopyalar, "yeni": yeni, "son": son}
