@@ -52,6 +52,10 @@ function anahtar() {
   if (h) localStorage.setItem("anahtar", h);
   return h || localStorage.getItem("anahtar");
 }
+async function dosyaAdi(k) {
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", b64(k)));
+  return Array.from(h, x => x.toString(16).padStart(2, "0")).join("").slice(0, 24);
+}
 async function coz(paket, k) {
   const key = await crypto.subtle.importKey("raw", b64(k), "AES-GCM", false, ["decrypt"]);
   const duz = await crypto.subtle.decrypt({name: "AES-GCM", iv: b64(paket.iv)}, key, b64(paket.veri));
@@ -64,13 +68,19 @@ async function yukle() {
   if (!k) return anahtarSor();
   try {
     const [v, a] = await Promise.all([
-      fetch("veri.json?t=" + Date.now(), {cache: "no-store"}).then(r => { if (!r.ok) throw new Error("veri"); return r.json(); }),
+      fetch(`v/${await dosyaAdi(k)}.json?t=` + Date.now(), {cache: "no-store"}).then(r => {
+        if (r.status === 404) throw Object.assign(new Error("yok"), {name: "Yok"});
+        if (!r.ok) throw new Error("veri"); return r.json(); }),
       fetch("ayar.json?t=" + Date.now(), {cache: "no-store"}).then(r => r.ok ? r.json() : {}).catch(() => ({}))]);
     AYAR = a;
     D = await coz(v, k);
     $("#baglanti").hidden = true;
   } catch (e) {
-    if (e.name === "OperationError") return anahtarSor("Bu anahtar geçersiz. Bilgisayardaki kurulumda verilen bağlantıyı yeniden aç.");
+    if (e.name === "OperationError" || e.name === "DataError") return anahtarSor("Bu anahtar geçersiz. Sana verilen bağlantıyı yeniden aç.");
+    if (e.name === "Yok" && !localStorage.getItem("sonVeri")) {
+      $("#ilanlar").innerHTML = '<div class="uyari">Bu bağlantı için henüz sonuç yok. Yeni eklendiysen ilk tarama birkaç dakika–bir saat içinde gelir; bağlantı silinmişse kurulumu yapan kişiye sor.</div>';
+      return;
+    }
     $("#baglanti").textContent = "Sonuçlar alınamadı (internet bağlantını kontrol et). Son görülen liste gösteriliyor.";
     $("#baglanti").hidden = false;
     const eski = localStorage.getItem("sonVeri");
@@ -84,7 +94,7 @@ async function yukle() {
 function anahtarSor(hata) {
   $("#ilanlar").innerHTML = `<div class="panel"><h3>🔑 Erişim anahtarı</h3>
     ${hata ? `<div class="uyari">${kac(hata)}</div>` : ""}
-    <p class="not">Sonuçlar şifreli tutulur. Kurulumda verilen bağlantıyı aç ya da bağlantının <code>#k=</code> sonrasındaki anahtarı buraya yapıştır.</p>
+    <p class="not">Sonuçlar şifreli tutulur. Sana verilen bağlantıyı (QR kodu) aç ya da bağlantının <code>#k=</code> sonrasındaki anahtarı buraya yapıştır.</p>
     <input type="text" id="anahtarGir" placeholder="anahtar" style="width:100%">
     <div class="yatay"><button class="dugme ana" id="anahtarKaydet">Kaydet</button></div></div>`;
   $("#anahtarKaydet").onclick = () => { const v = $("#anahtarGir").value.trim().replace(/^.*#k=/, ""); if (v) { localStorage.setItem("anahtar", v); yukle(); } };
@@ -93,7 +103,7 @@ function anahtarSor(hata) {
 // ---------------------------------------------------------------- liste
 function ciz() {
   const r = D.sonuc, m = D.meta || {}, el = $("#ilanlar");
-  $("#gorevRozet").textContent = `⏰ Her gün ${D.profil?.saat || "09:00"}`;
+  $("#gorevRozet").textContent = `${D.ad ? D.ad + " · " : ""}⏰ Her gün ${D.profil?.saat || "09:00"}`;
   if (!r) { el.innerHTML = '<div class="uyari">Henüz tarama sonucu yok.</div>'; bildirimCiz(); return; }
   const normal = r.uygun.filter(s => !s.kontrol.length), kontrol = r.uygun.filter(s => s.kontrol.length);
   const gruplar = {};
@@ -123,7 +133,7 @@ function ciz() {
   $("#profilPanel").innerHTML = `<details><summary>Profil</summary><p class="not">
     ${kac(p.bolum)} · ${kac(p.egitim)} · ${Object.entries(p.kpss || {}).map(([k, v]) => `KPSS ${k}=${v}`).join(", ")} · YDS ${p.yds} ·
     deneyim ${p.deneyim ?? "-"} yıl · ${kac((p.iller || []).join(", ") || "tüm Türkiye")}<br>
-    Profili değiştirmek için bilgisayardaki Kamu İlan Takip uygulamasını kullan; kaydedince buluttaki profil de güncellenir.</p></details>`;
+    Profilini değiştirmek için kurulumu yapan kişiye haber ver (bilgisayardaki uygulamada Telefonlar bölümünden güncellenir).</p></details>`;
   bildirimCiz();
 }
 
@@ -157,8 +167,8 @@ async function bildirimCiz() {
   el.innerHTML = kayitli ? `<div class="panel"><p style="margin:0">🔔 Bildirimler açık${m.bildirim ? ` · son bildirim ${saatli(m.bildirim.zaman)}` : ""}.</p>
       <details><summary class="not">Bildirim kodu</summary>${kodKutusu(kod)}</details></div>`
     : `<div class="panel"><h3>🔔 Son adım: bildirim kodunu kaydet</h3>
-      <p>Bu telefonun bildirim kodunu bir kez buluttaki ayarlara eklemek gerekiyor. Kodu kopyala ve bilgisayardaki kuruluma ilet
-      (Claude'a yapıştırabilir ya da bilgisayarda <code>Bulut_Bildirim_Ekle.bat</code> ile ekleyebilirsin).</p>
+      <p>Bu telefonun bildirim kodunu bir kez kaydetmek gerekiyor. Kodu kopyala ve kurulumu yapan kişiye gönder
+      (mesaj ya da e-posta ile). O, bilgisayardaki uygulamada <b>Telefonlar → Bildirim kodu ekle</b>'ye yapıştırır.</p>
       ${kodKutusu(kod)}
       <div class="yatay"><button class="dugme" id="eklendi">Ekledim</button><span class="not">Buluttaki kayıtlı cihaz: ${m.abone ?? 0}</span></div></div>`;
   $("#kopyala").onclick = async () => { try { await navigator.clipboard.writeText(kod); bildir("Kopyalandı."); } catch (e) { $("#kod").select(); bildir("Seçildi; Kopyala'ya dokun."); } };

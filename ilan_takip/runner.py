@@ -218,6 +218,70 @@ def calistir(profil: Profil, veri_dizini: Path, gonder: bool = True, hepsi: bool
             "gonderilen": gonderilen, "rapor": rapor_yolu, "kopyalar": kopyalar}
 
 
+# ---------------------------------------------------------------- çoklu profil (bulut)
+
+def birlesik_profil(profiller: list[Profil]) -> Profil:
+    """Siteleri bir kez taramak için: tüm profillerin illerini ve ilan türlerini kapsayan profil."""
+    from dataclasses import replace
+    iller: list[str] = []
+    for p in profiller:
+        if not p.iller:
+            iller = []
+            break
+        iller += [il for il in p.iller if il not in iller]
+    turler = sorted({t for p in profiller for t in p.ilan_turleri})
+    return replace(profiller[0], iller=iller, ilan_turleri=turler)
+
+
+def _profile_gore(ilanlar: list[Ilan], p: Profil) -> list[Ilan]:
+    """İlanların profile özel kopyası (İŞKUR'un Ankara listesindeki merkezi ilanlar: Ankara seçilmediyse il belirsiz)."""
+    from dataclasses import replace
+    sonuc = []
+    for i in ilanlar:
+        k = replace(i)
+        if i.ham_il:
+            k.il = i.ham_il if (i.ham_il != "Ankara" or "Ankara" in p.iller or not p.iller) else None
+        sonuc.append(k)
+    return sonuc
+
+
+def coklu_calistir(profiller: dict[str, Profil], veri_dizini: Path,
+                   bildirilen: dict[str, set[str]]) -> tuple[int, list[str], dict[str, dict]]:
+    """Siteleri bir kez tarar, her profili ayrı değerlendirir. Bildirim göndermez.
+    Dönüş: (toplam ilan, hatalar, {kimlik: {uygun, red, kopyalar, yeni, son}})  son: son.json biçiminde sonuç."""
+    veri_dizini.mkdir(parents=True, exist_ok=True)
+    depo = Depo(veri_dizini / "ilanlar.db")
+    depo.temizle()
+    bugun = date.today()
+    ilanlar, hatalar = topla(birlesik_profil(list(profiller.values())))
+    log.info("Toplam %d tekil ilan · %d profil", len(ilanlar), len(profiller))
+
+    adaylar: dict[str, Ilan] = {}
+    for p in profiller.values():
+        for i, k in zip(ilanlar, _profile_gore(ilanlar, p)):
+            s = degerlendir(k, p, bugun)
+            if s.uygun or s.red.startswith(("eğitim", "KPSS", "YDS", "yaş", "bölüm", "detay", "düşük")):
+                adaylar[i.kimlik] = i
+    _detaylari_doldur(list(adaylar.values()), depo)
+
+    tarih = datetime.now().isoformat(timespec="seconds")
+    sonuclar: dict[str, dict] = {}
+    for kimlik, p in profiller.items():
+        uygun, red, kopyalar = _degerlendir_hepsi(_profile_gore(ilanlar, p), p)
+        gecmis = bildirilen.get(kimlik, set())
+        yeni = [s for s in uygun if s.ilan.kimlik not in gecmis]
+
+        def sd(s: Sonuc) -> dict:
+            d = _sonuc_dict(s, depo)
+            d["bildirildi"] = s.ilan.kimlik in gecmis
+            return d
+        son = {"tarih": tarih, "toplam": len(ilanlar), "hatalar": hatalar,
+               "uygun": [sd(s) for s in uygun], "elenen": [sd(s) for s in red]}
+        log.info("Profil %s: uygun %d (yeni %d)", kimlik[:6], len(uygun), len(yeni))
+        sonuclar[kimlik] = {"uygun": uygun, "red": red, "kopyalar": kopyalar, "yeni": yeni, "son": son}
+    return len(ilanlar), hatalar, sonuclar
+
+
 def yeniden_degerlendir(profil: Profil, veri_dizini: Path) -> dict | None:
     """Profil değişince siteleri yeniden taramadan son ilanları yeni profile göre değerlendirir."""
     eski = son_sonuc(veri_dizini)

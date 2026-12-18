@@ -18,6 +18,7 @@ class Ilan:
     tur: str = ""               # Kaynağın verdiği ilan türü (varsa)
     detay_kaynagi: dict = field(default_factory=dict)  # detay metnini almak için gereken bilgi
     detay: str = ""             # Şart metni (API/PDF'ten)
+    ham_il: str | None = None   # Kaynağın listelediği il (çoklu profilde il kararı profile göre yeniden verilir)
 
     @property
     def kimlik(self) -> str:

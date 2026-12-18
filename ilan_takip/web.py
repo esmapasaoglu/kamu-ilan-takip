@@ -25,6 +25,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import kisayol, notify, scheduler
+from .bulut_kisiler import BEN, Kisiler
 from .profile import (EGITIM_DUZEYLERI, EGITIM_ETIKET, ILAN_TURLERI, Profil, baslangic_profili,
                       bolum_kelimeleri, kpss_coz)
 from .text import ILLER, il_bul, norm
@@ -194,13 +195,61 @@ def _tarama(d: _Durum) -> None:
 
 def _bulut_profil(proje: Path) -> None:
     """Bulut sürümü kuruluysa profili GitHub'daki gizli ayara gönderir."""
-    import subprocess
-    import sys
-    r = subprocess.run([sys.executable, str(proje / "bulut" / "kurulum.py"), "profil"], capture_output=True,
-                       text=True, encoding="utf-8", errors="replace",
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    if r.returncode != 0:
-        log.warning("Buluttaki profil güncellenemedi: %s", (r.stderr or r.stdout)[-300:])
+    try:
+        Kisiler(proje).esitle()
+    except Exception as e:
+        log.warning("Buluttaki profil güncellenemedi: %s", e)
+
+
+def _bulut_durum(d: _Durum) -> dict:
+    k = Kisiler(d.proje)
+    if not k.var():
+        return {"kurulu": False}
+    return {"kurulu": True, "site": k.oku()["site_url"], "kisiler": k.liste()}
+
+
+def _bulut_yap(d: _Durum, istek: str, g: dict) -> dict:
+    k = Kisiler(d.proje)
+    if not k.var():
+        return {"ok": False, "mesaj": "Bulut sürümü kurulu değil (README'deki kurulum adımına bak)."}
+    kimlik = str(g.get("kimlik") or "")
+    if istek == "kisi-kaydet":
+        if kimlik == BEN:
+            return {"ok": False, "mesaj": "Kendi profilini Profil sekmesinden değiştir."}
+        eski = k.profil(kimlik) if kimlik in k.oku()["kisiler"] else baslangic_profili()
+        form = {**_profil_json(eski), **(g.get("profil") or {})}
+        p = _profil_coz(eski, form)
+        if not p.bolumler:
+            return {"ok": False, "mesaj": "Bölüm yazılmalı."}
+        kimlik = k.ekle_guncelle(str(g.get("ad", "")), p, kimlik or None)
+        mesaj = "Kaydedildi"
+    elif istek == "kisi-sil":
+        k.sil(kimlik)
+        mesaj = "Silindi; bağlantısı bir sonraki taramada çalışmaz olur"
+    elif istek == "abone-ekle":
+        try:
+            n = k.abone_ekle(kimlik, str(g.get("kod", "")).strip())
+        except ValueError as e:
+            return {"ok": False, "mesaj": str(e)}
+        mesaj = f"Bildirim kodu eklendi (bu kişinin {n} telefonu kayıtlı)"
+    elif istek == "abone-temizle":
+        k.abonelikleri_temizle(kimlik)
+        mesaj = "Bu kişinin telefon kayıtları silindi"
+    elif istek in ("bulut-tara", "bulut-deneme"):
+        try:
+            k.tara("tara" if istek == "bulut-tara" else "deneme")
+        except Exception as e:
+            return {"ok": False, "mesaj": f"Başlatılamadı: {e}"}
+        return {"ok": True, "mesaj": "Bulutta başlatıldı; birkaç dakika içinde tamamlanır." if istek == "bulut-tara"
+                else "Deneme bildirimi gönderiliyor; 1–2 dakika içinde telefonlara gelir."}
+    else:
+        raise KeyError(istek)
+    try:
+        k.esitle()
+        mesaj += "; buluta gönderildi."
+    except Exception as e:
+        mesaj += f", ama buluta gönderilemedi: {e}"
+    return {"ok": True, "mesaj": mesaj, "kimlik": kimlik}
 
 
 def _yap(d: _Durum, istek: str, g: dict, yerel: bool = True) -> dict:
@@ -212,6 +261,7 @@ def _yap(d: _Durum, istek: str, g: dict, yerel: bool = True) -> dict:
         return {"profil": _profil_json(d.profil()), "sonuc": son_sonuc(d.veri),
                 "tarama": {"calisiyor": d.calisiyor, "mesaj": d.mesaj, "hata": d.hata},
                 "gorev": d.gorev_saati, "yerel": yerel, "telefon": telefon,
+                "bulut": _bulut_durum(d) if yerel else None,
                 "sabitler": {"iller": ILLER, "turler": ILAN_TURLERI,
                              "egitim": [[k, EGITIM_ETIKET[k]] for k in EGITIM_DUZEYLERI]}}
     if istek == "tara":
@@ -254,6 +304,10 @@ def _yap(d: _Durum, istek: str, g: dict, yerel: bool = True) -> dict:
         Depo(d.veri / "ilanlar.db").sifirla()
         yeniden_degerlendir(d.profil(), d.veri)
         return {"ok": True, "mesaj": "Bildirim geçmişi silindi. Bir sonraki özette tüm uygun ilanlar yeniden gelir."}
+    if istek in ("kisi-kaydet", "kisi-sil", "abone-ekle", "abone-temizle", "bulut-tara", "bulut-deneme"):
+        if not yerel:
+            return {"ok": False, "mesaj": "Bu ayar yalnız bilgisayardan değiştirilebilir."}
+        return _bulut_yap(d, istek, g)
     if istek in ("telefon", "yeni-anahtar"):
         if not yerel:
             return {"ok": False, "mesaj": "Bu ayar yalnız bilgisayardan değiştirilebilir."}
@@ -339,6 +393,13 @@ def _isleyici(d: _Durum, sayfa: Path):
                 return self._json(_yap(d, "durum", {}, yetki == "yerel"))
             if yol == "/api/ping":
                 return self._json({"uygulama": "kamu-ilan-takip"})
+            if yol == "/api/bulut-qr.svg" and yetki == "yerel":
+                kimlik = parse_qs(urlsplit(self.path).query).get("kisi", [""])[0]
+                try:
+                    svg = _qr_svg(Kisiler(d.proje).adres(kimlik))
+                except KeyError:
+                    svg = None
+                return self._gonder(200, svg, "image/svg+xml") if svg else self._gonder(404, b"", "text/plain")
             if yol == "/api/qr.svg" and yetki == "yerel" and d.telefon["acik"]:
                 adres = _telefon_adresi(d)
                 svg = _qr_svg(adres) if adres else None

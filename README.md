@@ -100,27 +100,36 @@ YDS şartını karşılamadıklarınız ve yaş sınırını aştıklarınız el
 - Siteler yapılarını değiştirirse ilgili kaynak "okunamadı" olarak özette görünür; diğerleri çalışmaya devam eder.
 - Kayıtlar `veri/calisma.log` dosyasında, raporlar `veri/rapor/` klasöründe.
 
-## Bulut sürümü: bilgisayar kapalıyken de telefona bildirim
+## Bulut sürümü: bilgisayar kapalıyken de telefona bildirim (birden çok kişi)
 
-Tarama her gün GitHub'ın sunucularında (GitHub Actions, ücretsiz) yapılır; sonuç şifrelenip GitHub Pages'te
-yayınlanır ve telefonun ana ekranına eklenen **Kamu İlan** uygulamasına doğrudan bildirim (Web Push) gelir.
-Başka bir uygulama gerekmez. iPhone'da iOS 16.4 veya üstü gerekir.
+Tarama her gün GitHub'ın sunucularında (GitHub Actions, ücretsiz) yapılır. Siteler bir kez taranır, sonra
+**her kişi kendi profiline göre** ayrı değerlendirilir; her kişinin sonucu kendi anahtarıyla şifrelenip GitHub Pages'te
+yayınlanır ve o kişinin telefonuna, kendi bildirim saatinde doğrudan bildirim (Web Push) gelir. Başka uygulama gerekmez.
+iPhone'da iOS 16.4 veya üstü gerekir.
 
-**Gizlilik:** Depo herkese açıktır ama içinde yalnız kod vardır. Profilin, anahtarlar ve bildirim kodları
-GitHub'ın *gizli ayarlarında* (Secrets) durur; yayınlanan sonuç dosyası AES-256 ile şifrelidir ve yalnız
-anahtarı bilen telefon açabilir. Anahtarlar bilgisayarda `bulut_ayar.json` dosyasındadır (depoya yüklenmez).
+**Gizlilik:** Depo herkese açıktır ama içinde yalnız kod vardır. Profiller, anahtarlar ve bildirim kodları GitHub'ın
+*gizli ayarlarında* (Secrets) durur. Her kişinin sonuç dosyası ayrı anahtarla AES-256 ile şifrelidir: kimse başkasının
+listesini göremez. Anahtarlar bilgisayarda `bulut_ayar.json` dosyasındadır (depoya yüklenmez).
 
-Kurulum (bir kez, `gh auth login` yapılmış olmalı):
+### Kurulum (bir kez, `gh auth login` yapılmış olmalı)
 
 ```
+gh auth refresh -h github.com -s workflow
 python bulut/kurulum.py kur kamu-ilan-takip
 ```
 
-1. Komutun sonunda verilen bağlantıyı (`…github.io/kamu-ilan-takip/#k=…`) telefonda **Safari** ile aç.
-2. **Paylaş → Ana Ekrana Ekle**. Ana ekrandaki simgeden aç, **Bildirimleri aç**'a dokun.
-3. Çıkan **bildirim kodunu** kopyala; bilgisayarda `Bulut_Bildirim_Ekle.bat`'a yapıştır.
-4. `python bulut/kurulum.py deneme` ile deneme bildirimi gönder.
+### Kişi ve telefon ekleme: bilgisayardaki uygulamada 📱 Telefonlar sekmesi
 
-İş akışı her saat uyanır, Türkiye saatiyle bildirim saatin geçtiyse ve o gün tarama yapılmadıysa tarar
-(GitHub zamanlanmış işleri birkaç dakika–yarım saat gecikmeli başlatabilir). Bilgisayardaki uygulamada profili
-kaydedince buluttaki profil de güncellenir. Elle tarama: `python bulut/kurulum.py tara`.
+1. **+ Kişi ekle**: ad, eğitim, bölüm, KPSS, iller, bildirim saati. (Senin profilin = Profil sekmesi.)
+2. Kişinin kartında **📱 Telefona kur (QR)**: kişi QR'ı iPhone kamerasıyla okutup **Safari**'de açar
+   (yanında değilse QR'ın ekran görüntüsünü gönder). **Paylaş → Ana Ekrana Ekle**.
+3. Ana ekrandaki **Kamu İlan** simgesinden açıp **🔔 Bildirimleri aç → İzin Ver**.
+4. Çıkan **bildirim kodunu** kopyalayıp sana gönderir; kartta **🔔 Bildirim kodu ekle**'ye yapıştır.
+5. **📱 Tüm telefonlara deneme bildirimi** ile kontrol et.
+
+Aynı kişinin birden çok telefonu olabilir (her telefon için 2–4. adımlar). Yeni eklenen kişinin listesi bir sonraki
+taramada gelir; hemen istersen **☁️ Şimdi bulutta tara**.
+
+İş akışı her saat uyanır; Türkiye saatiyle bir kişinin bildirim saati geçtiyse ve o gün ona bildirim yapılmadıysa tarar
+(GitHub zamanlanmış işleri birkaç dakika–yarım saat gecikmeli başlatabilir).
+Komut satırı karşılıkları: `python bulut/kurulum.py kisiler | adres <kişi> | abone-ekle <kişi> | esitle | tara | deneme`.

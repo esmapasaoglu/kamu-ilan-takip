@@ -78,6 +78,11 @@ input[type=text],input[type=number],input[type=time],select,textarea{font:inheri
 .il{background:var(--ana2);color:var(--ana);border-radius:20px;padding:3px 6px 3px 11px;font-size:13px;display:inline-flex;align-items:center;gap:4px}
 .il button{border:0;background:none;color:inherit;cursor:pointer;font-size:15px;line-height:1}
 .alt{position:sticky;bottom:0;background:var(--zemin);padding:12px 0;display:flex;gap:10px;align-items:center}
+.kisi{background:var(--kart);border:1px solid var(--cizgi);border-radius:12px;padding:12px 16px;margin:10px 0}
+.kisi h3{margin:0;font-size:16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kisi .dugmeler{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.kisi .ac{margin-top:12px;border-top:1px solid var(--cizgi);padding-top:12px}
+.kisi textarea{width:100%;height:80px;font:12px ui-monospace,monospace}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1c2230;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;max-width:90vw;box-shadow:0 6px 20px #0004;display:none}
 code{background:var(--gri2);padding:1px 6px;border-radius:5px;font-size:13px}
 ol{margin:6px 0 0;padding-left:20px;font-size:14px}
@@ -98,11 +103,12 @@ ol{margin:6px 0 0;padding-left:20px;font-size:14px}
 <header>
   <div class="baglanti" id="baglanti" hidden>Bilgisayara bağlanılamıyor. Bilgisayar açık ve aynı Wi-Fi'da mı?</div>
   <div class="ust"><h1>🏛️ Kamu İlan Takip</h1><span id="gorevRozet" class="e"></span></div>
-  <nav><button data-sekme="ilanlar" class="secili">İlanlar</button><button data-sekme="profil">Profil ve Bildirim</button></nav>
+  <nav><button data-sekme="ilanlar" class="secili">İlanlar</button><button data-sekme="profil">Profil ve Bildirim</button><button data-sekme="telefonlar" id="telSekme" hidden>📱 Telefonlar</button></nav>
 </header>
 <main>
   <section id="ilanlar"></section>
   <section id="profil" hidden></section>
+  <section id="telefonlar" hidden></section>
 </main>
 <div class="toast" id="toast"></div>
 
@@ -330,6 +336,101 @@ async function telefonAyarla(acik) {
   profilCiz();
 }
 
+// ---------------------------------------------------------------- Telefonlar (bulut, çoklu kişi)
+let acik = {};   // kimlik -> "qr" | "kod" | "duzen"
+function kisiOzet(p) {
+  return [p.bolum, p.egitim, Object.entries(p.kpss || {}).map(([k, v]) => `${k}=${v}`).join(", "),
+          (p.iller || []).join(", ") || "tüm iller", p.deneyim != null ? `deneyim ${p.deneyim} yıl` : "",
+          `⏰ ${p.saat || "09:00"}`].filter(Boolean).map(kac).join(" · ");
+}
+function kisiFormu(k) {
+  const p = k?.profil || {}, S = D.sabitler;
+  return `<form class="kisiForm" data-kimlik="${k ? kac(k.kimlik) : ""}">
+    <div class="satir"><label class="b">Ad</label><input type="text" name="ad" value="${kac(k?.ad || "")}" placeholder="ör. Ayşe" required></div>
+    <div class="satir"><label class="b">Eğitim düzeyi</label><select name="egitim">${S.egitim.map(([e, t]) => `<option value="${e}" ${e === (p.egitim || "lisans") ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+    <div class="satir"><label class="b">Bölüm(ler)</label><input type="text" name="bolum_ham" value="${kac(p.bolum || "")}" placeholder="Bilgisayar Mühendisliği" required></div>
+    <div class="satir"><label class="b">KPSS puanları</label><input type="text" name="kpss_ham" value="${kac(Object.entries(p.kpss || {}).map(([a, b]) => `${a}=${b}`).join(", "))}" placeholder="P3=80"></div>
+    <div class="satir"><label class="b">KPSS sınav yılı</label><input type="number" name="kpss_yili" value="${p.kpss_yili ?? ""}" placeholder="2026"></div>
+    <div class="satir"><label class="b">YDS / YÖKDİL puanı</label><input type="number" step="0.25" name="yds" value="${p.yds ?? 0}"></div>
+    <div class="satir"><label class="b">Mesleki deneyim (yıl)</label><input type="number" min="0" max="40" name="deneyim_yili" value="${p.deneyim ?? ""}"></div>
+    <div class="satir"><label class="b">İller</label><div><input type="text" name="iller" value="${kac((p.iller || []).join(", "))}" placeholder="Ankara, İstanbul">
+      <p class="not">Virgülle ayır; boş bırakırsan tüm Türkiye.</p></div></div>
+    <div class="satir"><label class="b">Bildirim saati</label><input type="time" name="bildirim_saati" value="${p.saat || "09:00"}"></div>
+    <div class="dugmeler"><button class="dugme ana">Kaydet</button><button type="button" class="dugme" data-kapat>Vazgeç</button></div>
+  </form>`;
+}
+function telefonlarCiz() {
+  const el = $("#telefonlar"), B = D.bulut;
+  if (!B || !B.kurulu) {
+    el.innerHTML = `<div class="kisi"><h3>☁️ Bulut sürümü kurulu değil</h3>
+      <p>Bilgisayar kapalıyken de telefona bildirim için bulut sürümünü kur (README → Bulut sürümü):</p>
+      <code>python bulut\kurulum.py kur kamu-ilan-takip</code></div>`;
+    return;
+  }
+  el.innerHTML = `
+    <p class="not">Tarama her gün GitHub'da yapılır; bilgisayarın kapalı olabilir. Her kişi kendi profiline göre kendi listesini ve
+    kendi saatinde bildirimini alır; kimse başkasının listesini göremez. Değişiklikler buluta hemen gönderilir, telefondaki liste
+    bir sonraki taramada güncellenir.</p>
+    ${B.kisiler.map(k => `<div class="kisi">
+      <h3>${k.ben ? "👤" : "👥"} ${kac(k.ad)} <span class="rozet">${k.cihaz} telefon</span></h3>
+      <div class="not">${kisiOzet(k.profil)}</div>
+      <div class="dugmeler">
+        <button class="dugme" data-ac="qr" data-k="${k.kimlik}">📱 Telefona kur (QR)</button>
+        <button class="dugme" data-ac="kod" data-k="${k.kimlik}">🔔 Bildirim kodu ekle</button>
+        ${k.ben ? `<button class="dugme" data-profil>✏️ Profili düzenle</button>`
+                : `<button class="dugme" data-ac="duzen" data-k="${k.kimlik}">✏️ Düzenle</button>
+                   <button class="dugme" data-sil="${k.kimlik}" data-ad="${kac(k.ad)}">Sil</button>`}
+      </div>
+      ${acik[k.kimlik] === "qr" ? `<div class="ac qr"><img src="/api/bulut-qr.svg?kisi=${encodeURIComponent(k.kimlik)}" alt="QR kodu">
+        <div style="flex:1;min-width:240px"><ol>
+          <li>${k.ben ? "iPhone'unun" : `${kac(k.ad)}'nin iPhone'unun`} <b>Kamera</b>sıyla bu QR kodu okut, bağlantıyı <b>Safari</b>'de aç.
+            Yanında değilse QR'ın ekran görüntüsünü gönder; Fotoğraflar'da QR'a uzun basınca bağlantı açılır.</li>
+          <li><b>Paylaş</b> → <b>Ana Ekrana Ekle</b> → <b>Ekle</b>.</li>
+          <li>Ana ekrandaki <b>Kamu İlan</b> simgesinden aç, <b>🔔 Bildirimleri aç</b> → <b>İzin Ver</b>.</li>
+          <li>Çıkan <b>bildirim kodunu</b> kopyalayıp sana göndersin; <b>🔔 Bildirim kodu ekle</b>'ye yapıştır.</li></ol>
+          <p class="not">iOS 16.4 veya üstü gerekir. Bu QR şifre gibidir: yalnız bu kişiye ver. İlk sonuç kişi eklendikten sonraki ilk taramada gelir.</p></div></div>` : ""}
+      ${acik[k.kimlik] === "kod" ? `<div class="ac"><p>Telefondaki uygulamada <b>📋 Kodu kopyala</b> ile alınan metni yapıştır:</p>
+        <textarea data-kod="${k.kimlik}" placeholder='{"endpoint":"https://web.push.apple.com/…","keys":{…}}'></textarea>
+        <div class="dugmeler"><button class="dugme ana" data-kodekle="${k.kimlik}">Ekle</button>
+        ${k.cihaz ? `<button class="dugme" data-temizle="${k.kimlik}">Bu kişinin telefon kayıtlarını sil</button>` : ""}</div></div>` : ""}
+      ${acik[k.kimlik] === "duzen" ? `<div class="ac">${kisiFormu(k)}</div>` : ""}
+    </div>`).join("")}
+    ${acik.yeni ? `<div class="kisi"><h3>👥 Yeni kişi</h3>${kisiFormu(null)}</div>`
+      : `<button class="dugme ana" data-yeni>+ Kişi ekle</button>`}
+    <fieldset style="margin-top:18px"><legend>Bulut</legend>
+      <div class="dugmeler" style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="dugme" id="bulutTara">☁️ Şimdi bulutta tara</button>
+        <button class="dugme" id="bulutDeneme">📱 Tüm telefonlara deneme bildirimi</button></div>
+      <p class="not">Site: <code>${kac(B.site)}</code></p></fieldset>`;
+
+  const istek = async (yol, govde) => { const c = await api(yol, govde); bildir(c.mesaj); if (c.ok) await yenile(); telefonlarCiz(); return c; };
+  el.querySelectorAll("[data-ac]").forEach(b => b.onclick = () => {
+    acik = {[b.dataset.k]: acik[b.dataset.k] === b.dataset.ac ? null : b.dataset.ac}; telefonlarCiz(); });
+  el.querySelector("[data-yeni]")?.addEventListener("click", () => { acik = {yeni: true}; telefonlarCiz(); });
+  el.querySelector("[data-profil]")?.addEventListener("click", () => $('nav button[data-sekme="profil"]').click());
+  el.querySelectorAll("[data-kapat]").forEach(b => b.onclick = () => { acik = {}; telefonlarCiz(); });
+  el.querySelectorAll("[data-sil]").forEach(b => b.onclick = () => {
+    if (confirm(`${b.dataset.ad} silinsin mi? Telefonundaki uygulama artık güncellenmez.`)) istek("kisi-sil", {kimlik: b.dataset.sil}); });
+  el.querySelectorAll("[data-kodekle]").forEach(b => b.onclick = async () => {
+    const kod = el.querySelector(`[data-kod="${b.dataset.kodekle}"]`).value.trim();
+    if (!kod) return bildir("Önce kodu yapıştır.");
+    const c = await istek("abone-ekle", {kimlik: b.dataset.kodekle, kod}); if (c.ok) { acik = {}; telefonlarCiz(); } });
+  el.querySelectorAll("[data-temizle]").forEach(b => b.onclick = () => {
+    if (confirm("Bu kişinin kayıtlı telefonları silinsin mi? Bildirimleri durur; yeniden kod eklemek gerekir.")) istek("abone-temizle", {kimlik: b.dataset.temizle}); });
+  el.querySelectorAll(".kisiForm").forEach(f => f.onsubmit = async e => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(f));
+    const profil = {...v, iller: v.iller.split(/[,;]/).map(x => x.trim()).filter(Boolean)};
+    delete profil.ad;
+    const c = await api("kisi-kaydet", {kimlik: f.dataset.kimlik, ad: v.ad, profil});
+    bildir(c.mesaj);
+    if (c.ok) { acik = {[c.kimlik]: f.dataset.kimlik ? null : "qr"}; await yenile(); }
+    telefonlarCiz();
+  });
+  $("#bulutTara").onclick = () => istek("bulut-tara", {});
+  $("#bulutDeneme").onclick = () => istek("bulut-deneme", {});
+}
+
 // ---------------------------------------------------------------- genel
 async function yenile() {
   try { D = await api("durum"); $("#baglanti").hidden = true; }
@@ -343,6 +444,7 @@ async function yenile() {
   if (ilk) { taslak = structuredClone(D.profil); otomatik = D.profil.otomatik; kirli = otomatik && !D.gorev; }
   $("#gorevRozet").textContent = D.gorev ? `⏰ Her gün ${D.gorev}` : "⏸ Otomatik tarama kapalı";
   $("#gorevRozet").className = "not";
+  $("#telSekme").hidden = !D.yerel;
   ilanlariCiz();
   if (ilk && !$("#profil").hidden) profilCiz();
 }
@@ -351,7 +453,9 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("secili", x === b));
   $("#ilanlar").hidden = b.dataset.sekme !== "ilanlar";
   $("#profil").hidden = b.dataset.sekme !== "profil";
+  $("#telefonlar").hidden = b.dataset.sekme !== "telefonlar";
   if (b.dataset.sekme === "profil") profilCiz();
+  if (b.dataset.sekme === "telefonlar") { acik = {}; telefonlarCiz(); }
 });
 
 (async () => {

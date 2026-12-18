@@ -54,13 +54,14 @@ def topla(profil, oturum) -> list[Ilan]:
     for il in memur_illeri:
         for ilan in _sayfa(oturum, SAYFALAR["memur"], il):
             # Kullanıcı Ankara'yı seçmediyse Ankara listesindeki ilanları "il belirsiz" say
+            ilan.ham_il = il
             ilan.il = il if (il != "Ankara" or "Ankara" in profil.iller) else None
             ilanlar.append(ilan)
         time.sleep(0.5)
     if tara_isci:
         for il in iller:
             for ilan in _sayfa(oturum, SAYFALAR["isci"], il):
-                ilan.il = il
+                ilan.il = ilan.ham_il = il
                 ilanlar.append(ilan)
             time.sleep(0.5)
     return ilanlar

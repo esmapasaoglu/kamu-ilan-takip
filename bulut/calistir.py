@@ -1,13 +1,12 @@
-"""Bulutta (GitHub Actions) günlük tarama: tara → telefona Web Push özeti → şifreli sonucu siteye yaz.
+"""Bulutta (GitHub Actions) günlük tarama: siteleri bir kez tara → her kişiyi kendi profiline göre değerlendir →
+sırası gelen kişilerin telefonlarına Web Push özeti → her kişinin şifreli sonucunu siteye yaz.
 
 Kullanım:  python bulut/calistir.py tara   --durum durum.json --site _site
-           python bulut/calistir.py deneme                        (yalnız deneme bildirimi)
+           python bulut/calistir.py deneme                        (tüm telefonlara deneme bildirimi)
 
 Ortam değişkenleri (GitHub gizli ayarları):
-  PROFIL_JSON       kullanıcı profili (profil.json içeriği)
-  SITE_ANAHTAR      sonuçları şifreleyen anahtar (telefonda saklanır)
+  PROFILLER_JSON    {kimlik: {ad, anahtar, aboneler, profil}}  (bilgisayardaki kurulum gönderir)
   VAPID_OZEL / VAPID_ACIK   bildirim gönderici anahtar çifti
-  PUSH_ABONELIKLER  telefondaki uygulamanın bildirim abonelikleri (JSON liste)
   SITE_URL          https://<kullanıcı>.github.io/<depo>/
 """
 from __future__ import annotations
@@ -24,38 +23,29 @@ from zoneinfo import ZoneInfo
 
 KOK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(KOK))
+sys.path.insert(0, str(KOK / "bulut"))
 
 from ilan_takip import bulut, notify  # noqa: E402
-from ilan_takip.profile import Profil  # noqa: E402
-from ilan_takip.store import Depo  # noqa: E402
+from ilan_takip.bulut_kisiler import dosya_adi, profil_coz  # noqa: E402
+from zaman import sirasi_gelenler  # noqa: E402
 
 TR = ZoneInfo("Europe/Istanbul")
 VERI = KOK / "bulut_veri"
 log = logging.getLogger("ilan_takip")
 
 
-def _profil() -> Profil:
-    ham = json.loads(os.environ["PROFIL_JSON"])
-    p = Profil(**{k: v for k, v in ham.items() if k in Profil.__dataclass_fields__})
-    p.ntfy_konu = ""          # bulutta bildirim doğrudan uygulamaya gider (ntfy gerekmez)
-    p.telegram_token = ""
-    return p
+def _kisiler() -> dict:
+    kisiler = json.loads(os.environ.get("PROFILLER_JSON") or "{}")
+    for k in kisiler.values():
+        k["aboneler"] = [a for a in k.get("aboneler") or [] if isinstance(a, dict) and a.get("endpoint")]
+    return kisiler
 
 
-def _aboneler() -> list[dict]:
-    try:
-        liste = json.loads(os.environ.get("PUSH_ABONELIKLER") or "[]")
-    except ValueError:
-        return []
-    return [a for a in (liste if isinstance(liste, list) else [liste]) if isinstance(a, dict) and a.get("endpoint")]
-
-
-def _gonder(baslik: str, govde: str) -> tuple[int, list[str]]:
-    aboneler = _aboneler()
+def _gonder(aboneler: list[dict], baslik: str, govde: str) -> tuple[int, list[str]]:
     if not aboneler:
-        return 0, ["Telefonda bildirim izni henüz verilmedi (abonelik yok)"]
-    return bulut.push_gonder(aboneler, baslik, govde, os.environ["VAPID_OZEL"],
-                             os.environ.get("SITE_URL") or "https://github.com", url=os.environ.get("SITE_URL", "./"))
+        return 0, ["Bu kişinin telefonunda bildirim izni henüz kaydedilmedi"]
+    site = os.environ.get("SITE_URL") or "https://github.com"
+    return bulut.push_gonder(aboneler, baslik, govde, os.environ["VAPID_OZEL"], site, url=site)
 
 
 def _durum_oku(yol: Path) -> dict:
@@ -74,70 +64,88 @@ def sayfa_olustur() -> str:
     return sablon.replace("/*STIL*/", stil).replace("/*KART*/", kart)
 
 
-def _site_yaz(site: Path, p: Profil, meta: dict) -> None:
+def site_kabugu(site: Path) -> None:
     site.mkdir(parents=True, exist_ok=True)
+    (site / "v").mkdir(exist_ok=True)
     for f in (KOK / "bulut" / "site").iterdir():
         shutil.copy(f, site / f.name)
     (site / "index.html").write_text(sayfa_olustur(), encoding="utf-8")
     for ad in ("apple-touch-icon.png", "simge-192.png", "simge-512.png", "simge.svg"):
         shutil.copy(KOK / "web" / ad, site / ad)
     (site / "ayar.json").write_text(json.dumps({"vapid": os.environ.get("VAPID_ACIK", "")}), encoding="utf-8")
-    son = VERI / "son.json"
-    sonuc = json.loads(son.read_text(encoding="utf-8")) if son.exists() else None
-    if sonuc:
-        sonuc.pop("ilanlar", None)   # büyük ve telefonda gereksiz
-    veri = {"sonuc": sonuc, "meta": meta,
-            "profil": {"egitim": p.egitim, "bolum": p.bolum_ham, "kpss": p.kpss, "yds": p.yds,
-                       "deneyim": p.deneyim_yili, "iller": p.iller, "saat": p.bildirim_saati}}
-    (site / "veri.json").write_text(json.dumps(bulut.sifrele(veri, os.environ["SITE_ANAHTAR"])), encoding="utf-8")
+    (site / ".nojekyll").write_text("", encoding="utf-8")
+
+
+def _kisi_dosyasi(site: Path, kisi: dict, sonuc: dict | None, meta: dict) -> None:
+    p = kisi["profil"]
+    veri = {"sonuc": sonuc, "meta": meta, "ad": kisi.get("ad", ""),
+            "profil": {"egitim": p.get("egitim"), "bolum": p.get("bolum_ham"), "kpss": p.get("kpss"),
+                       "yds": p.get("yds"), "deneyim": p.get("deneyim_yili"), "iller": p.get("iller"),
+                       "saat": p.get("bildirim_saati")}}
+    (site / "v" / f"{dosya_adi(kisi['anahtar'])}.json").write_text(
+        json.dumps(bulut.sifrele(veri, kisi["anahtar"])), encoding="utf-8")
 
 
 def tara(durum_yolu: Path, site: Path) -> int:
-    from ilan_takip.runner import calistir
+    from ilan_takip.runner import coklu_calistir
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", stream=sys.stdout)
-    p = _profil()
+    kisiler = _kisiler()
     durum = _durum_oku(durum_yolu)
     simdi = datetime.now(TR)
     bugun = simdi.date().isoformat()
-
-    # Bildirim geçmişi durum dosyasında saklanır (önbellek silinse de aynı ilan iki kez bildirilmesin)
-    VERI.mkdir(exist_ok=True)
-    depo = Depo(VERI / "ilanlar.db")
     sinir = (simdi - timedelta(days=120)).date().isoformat()
-    bildirilen = {k: t for k, t in (durum.get("bildirilen") or {}).items() if t >= sinir}
-    for k in bildirilen:
-        depo.bildirildi(k, "")
+    kd = durum.setdefault("kisiler", {})
+    for k in list(kd):          # silinen kişilerin geçmişini at
+        if k not in kisiler:
+            kd.pop(k)
+    for k in kisiler:
+        kd.setdefault(k, {})
+        kd[k]["bildirilen"] = {i: t for i, t in (kd[k].get("bildirilen") or {}).items() if t >= sinir}
 
-    sonuc = calistir(p, VERI, gonder=False)
-    meta = {"son_deneme": simdi.isoformat(timespec="minutes"), "abone": len(_aboneler()),
-            "bildirim": None, "bildirim_hatalari": []}
+    sirasi_gelen = set(sirasi_gelenler(simdi, kisiler, durum))
+    profiller = {k: profil_coz(v["profil"]) for k, v in kisiler.items()}
+    toplam, hatalar, sonuclar = coklu_calistir(
+        profiller, VERI, {k: set(kd[k]["bildirilen"]) for k in kisiler})
 
-    if sonuc["toplam"]:
-        baslik, govde = notify.ozet_metni(p, sonuc["yeni"], sonuc["hatalar"])
-        gonderilen, hatalar = _gonder(baslik, govde)
-        meta.update(bildirim={"zaman": simdi.isoformat(timespec="minutes"), "baslik": baslik,
-                              "cihaz": gonderilen}, bildirim_hatalari=hatalar)
-        if gonderilen:
-            for s in sonuc["yeni"] + sonuc.get("kopyalar", []):
-                bildirilen[s.ilan.kimlik] = bugun
-        durum["son_calisma"] = bugun
-        log.info("Bildirim: %d cihaz; %s", gonderilen, "; ".join(hatalar) or "hata yok")
-    else:
+    site_kabugu(site)
+    if not toplam:
         durum.setdefault("hatali", {})[bugun] = durum.get("hatali", {}).get(bugun, 0) + 1
         log.warning("Hiçbir site okunamadı; bir saat sonra yeniden denenecek.")
+    eski_meta = durum.get("meta") or {}
+    for kimlik, kisi in kisiler.items():
+        s = sonuclar[kimlik]
+        meta = dict(eski_meta.get(kimlik) or {})
+        meta.update(son_deneme=simdi.isoformat(timespec="minutes"), abone=len(kisi["aboneler"]))
+        if toplam and kimlik in sirasi_gelen:
+            baslik, govde = notify.ozet_metni(profiller[kimlik], s["yeni"], hatalar)
+            gonderilen, bh = _gonder(kisi["aboneler"], baslik, govde)
+            meta.update(bildirim={"zaman": simdi.isoformat(timespec="minutes"), "baslik": baslik,
+                                  "cihaz": gonderilen}, bildirim_hatalari=bh)
+            if gonderilen:
+                for x in s["yeni"] + s["kopyalar"]:
+                    kd[kimlik]["bildirilen"][x.ilan.kimlik] = bugun
+                for d in s["son"]["uygun"]:
+                    d["bildirildi"] = True
+            kd[kimlik]["son_calisma"] = bugun
+            log.info("Kişi %s: bildirim %d cihaz %s", kimlik[:6], gonderilen, "; ".join(bh))
+        durum.setdefault("meta", {})[kimlik] = meta
+        _kisi_dosyasi(site, kisi, s["son"] if toplam else None, meta)
 
-    durum["bildirilen"] = bildirilen
+    durum["meta"] = {k: v for k, v in durum.get("meta", {}).items() if k in kisiler}
     durum["hatali"] = {g: n for g, n in (durum.get("hatali") or {}).items() if g >= sinir}
-    durum_yolu.write_text(json.dumps(durum, ensure_ascii=False, indent=0), encoding="utf-8")
-    _site_yaz(site, p, meta)
+    durum_yolu.write_text(json.dumps(durum, ensure_ascii=False), encoding="utf-8")
     return 0
 
 
 def deneme() -> int:
-    gonderilen, hatalar = _gonder("Kamu İlan Takip", "Deneme bildirimi: bildirimler telefonuna doğrudan geliyor. ✅")
-    print(f"Gönderilen: {gonderilen}", *hatalar, sep="\n")
-    return 0 if gonderilen else 1
+    toplam = 0
+    for kimlik, kisi in _kisiler().items():
+        n, hatalar = _gonder(kisi["aboneler"], "Kamu İlan Takip",
+                             "Deneme bildirimi: bildirimler telefonuna doğrudan geliyor. ✅")
+        print(f"{kisi.get('ad') or kimlik}: {n} cihaz", *hatalar, sep="\n  ")
+        toplam += n
+    return 0 if toplam else 1
 
 
 def main() -> int:
