@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kamu İlan Takip</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/simge.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kamu İlan">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d2128" media="(prefers-color-scheme: dark)">
+<meta name="format-detection" content="telephone=no">
+<style>
+:root{--zemin:#f5f6f8;--kart:#fff;--yazi:#1c2230;--soluk:#667085;--cizgi:#e3e6eb;--ana:#1f5eff;--ana2:#e8eeff;
+  --yesil:#067647;--yesil2:#dcfae6;--turuncu:#b54708;--turuncu2:#fef0c7;--kirmizi:#b42318;--kirmizi2:#fef3f2;--gri2:#f2f4f7}
+@media (prefers-color-scheme:dark){:root{--zemin:#14171c;--kart:#1d2128;--yazi:#e8eaee;--soluk:#98a2b3;--cizgi:#2e333c;
+  --ana:#6d95ff;--ana2:#1f2a44;--yesil:#47cd89;--yesil2:#123524;--turuncu:#fdb022;--turuncu2:#3a2a0c;--kirmizi:#f97066;--kirmizi2:#3a1714;--gri2:#262b33}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,"Segoe UI",sans-serif;background:var(--zemin);color:var(--yazi)}
+header{position:sticky;top:0;z-index:2;background:var(--kart);border-bottom:1px solid var(--cizgi);padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+.ust{max-width:980px;margin:0 auto;padding:12px 20px 0;display:flex;align-items:center;gap:16px}
+h1{font-size:18px;margin:0;flex:1}
+nav{max-width:980px;margin:0 auto;padding:0 20px;display:flex;gap:4px}
+nav button{border:0;background:none;padding:10px 14px;font:inherit;color:var(--soluk);border-bottom:2px solid transparent;cursor:pointer}
+nav button.secili{color:var(--ana);border-color:var(--ana);font-weight:600}
+main{max-width:980px;margin:0 auto;padding:18px max(20px,env(safe-area-inset-right)) calc(60px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+.dugme{border:1px solid var(--cizgi);background:var(--kart);color:var(--yazi);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+.dugme.ana{background:var(--ana);border-color:var(--ana);color:#fff;font-weight:600}
+.dugme:disabled{opacity:.55;cursor:default}
+.ozet{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;background:var(--kart);border:1px solid var(--cizgi);border-radius:12px;padding:14px 16px}
+.ozet .s{font-size:22px;font-weight:700}.ozet .e{font-size:12px;color:var(--soluk)}
+.ozet .bosluk{flex:1}
+.ilerleme{color:var(--ana);font-size:13px}
+.uyari{background:var(--kirmizi2);color:var(--kirmizi);border-radius:8px;padding:8px 12px;margin:10px 0;font-size:14px}
+.bilgi{background:var(--ana2);border-radius:8px;padding:10px 14px;margin:10px 0;font-size:14px}
+h2{font-size:15px;margin:26px 0 8px;display:flex;align-items:baseline;gap:8px}
+h2 small{font-weight:400;color:var(--soluk);font-size:13px}
+.kart{background:var(--kart);border:1px solid var(--cizgi);border-radius:12px;padding:12px 16px;margin:8px 0}
+.kart.kontrol{border-left:4px solid var(--turuncu)}
+.kart .bas{display:flex;gap:10px;align-items:flex-start}
+.kart a{color:var(--yazi);font-weight:600;text-decoration:none;flex:1}.kart a:hover{color:var(--ana);text-decoration:underline}
+.puan{border-radius:20px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap}
+.p-y{background:var(--yesil2);color:var(--yesil)}.p-o{background:var(--turuncu2);color:var(--turuncu)}.p-d{background:var(--gri2);color:var(--soluk)}
+.yeni{background:var(--ana);color:#fff;border-radius:20px;padding:2px 8px;font-size:11px;font-weight:700}
+.meta{color:var(--soluk);font-size:13px;margin:3px 0 6px}
+.etiket{display:inline-block;background:var(--turuncu2);color:var(--turuncu);border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600;margin:0 6px 4px 0}
+.gerekce{font-size:13px;margin:1px 0}.gerekce.soru{color:var(--turuncu)}
+.denetim{font-size:12.5px;margin:8px 0 2px;padding:7px 10px;border-radius:8px;background:var(--yesil2);color:var(--yazi)}
+.denetim.kontrol{background:var(--turuncu2)}.denetim b{color:var(--yesil)}.denetim.kontrol b{color:var(--turuncu)}
+.denetim q{color:var(--soluk);font-style:italic}
+.rozet{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600;margin:0 6px 4px 0}
+.rozet.iyi{background:var(--yesil2);color:var(--yesil)}.rozet.soru{background:var(--turuncu2);color:var(--turuncu)}.denetim .dn{display:block;margin-top:3px}
+details{background:var(--kart);border:1px solid var(--cizgi);border-radius:12px;padding:10px 16px;margin-top:20px}
+summary{cursor:pointer;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}td{border-top:1px solid var(--cizgi);padding:5px 6px;vertical-align:top}
+td.n{color:var(--soluk);white-space:nowrap}
+.bos{color:var(--soluk);padding:8px 2px}
+form{display:grid;gap:16px}
+fieldset{background:var(--kart);border:1px solid var(--cizgi);border-radius:12px;padding:14px 16px 16px;margin:0}
+legend{font-weight:700;padding:0 6px}
+.satir{display:grid;grid-template-columns:200px 1fr;gap:8px 14px;align-items:center;margin:8px 0}
+@media (max-width:640px){.satir{grid-template-columns:1fr}}
+label.b{color:var(--soluk);font-size:14px}
+input[type=text],input[type=number],input[type=time],select,textarea{font:inherit;color:var(--yazi);background:var(--zemin);border:1px solid var(--cizgi);border-radius:8px;padding:7px 10px;width:100%}
+.not{font-size:12.5px;color:var(--soluk);margin:4px 0 0}
+.turler{display:grid;grid-template-columns:1fr auto;gap:6px 14px;align-items:center}
+.secim{display:inline-flex;border:1px solid var(--cizgi);border-radius:8px;overflow:hidden}
+.secim button{border:0;background:var(--kart);color:var(--soluk);font:inherit;font-size:13px;padding:5px 10px;cursor:pointer}
+.secim button+button{border-left:1px solid var(--cizgi)}
+.secim button.on.goster{background:var(--yesil2);color:var(--yesil);font-weight:600}
+.secim button.on.kontrol{background:var(--turuncu2);color:var(--turuncu);font-weight:600}
+.secim button.on.gizle{background:var(--gri2);color:var(--yazi);font-weight:600}
+.iller{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.il{background:var(--ana2);color:var(--ana);border-radius:20px;padding:3px 6px 3px 11px;font-size:13px;display:inline-flex;align-items:center;gap:4px}
+.il button{border:0;background:none;color:inherit;cursor:pointer;font-size:15px;line-height:1}
+.alt{position:sticky;bottom:0;background:var(--zemin);padding:12px 0;display:flex;gap:10px;align-items:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1c2230;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;max-width:90vw;box-shadow:0 6px 20px #0004;display:none}
+code{background:var(--gri2);padding:1px 6px;border-radius:5px;font-size:13px}
+ol{margin:6px 0 0;padding-left:20px;font-size:14px}
+.qr{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;margin-top:8px}
+.qr img{width:180px;height:180px;background:#fff;border-radius:10px;padding:6px;border:1px solid var(--cizgi)}
+.qr .adres{word-break:break-all;font-size:12px}
+.baglanti{background:var(--kirmizi2);color:var(--kirmizi);text-align:center;font-size:13px;padding:6px}
+@media (max-width:640px){
+  .ust{padding:10px 14px 0}nav{padding:0 8px}main{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+  .ozet{gap:8px 14px;padding:12px}.ozet .s{font-size:19px}.ozet .bosluk{display:none}.ozet .dugme{width:100%}
+  .kart{padding:11px 13px}.turler{grid-template-columns:1fr}.turler .secim{margin-bottom:6px}
+  td.n{white-space:normal}h1{font-size:16px}#gorevRozet{font-size:11.5px;white-space:nowrap}.alt{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  input,select,textarea{font-size:16px!important}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="baglanti" id="baglanti" hidden>Bilgisayara bağlanılamıyor. Bilgisayar açık ve aynı Wi-Fi'da mı?</div>
+  <div class="ust"><h1>🏛️ Kamu İlan Takip</h1><span id="gorevRozet" class="e"></span></div>
+  <nav><button data-sekme="ilanlar" class="secili">İlanlar</button><button data-sekme="profil">Profil ve Bildirim</button></nav>
+</header>
+<main>
+  <section id="ilanlar"></section>
+  <section id="profil" hidden></section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s, k = document) => k.querySelector(s);
+const kac = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let D = null, taslak = null, kirli = false, otomatik = true;
+
+// Telefondan açılınca bağlantıdaki gizli anahtar saklanır ve her istekle gönderilir
+const K = new URLSearchParams(location.search).get("k") || localStorage.getItem("anahtar") || "";
+if (K) localStorage.setItem("anahtar", K);
+async function api(yol, govde) {
+  const h = K ? {"X-Anahtar": K} : {};
+  const r = await fetch("/api/" + yol, govde === undefined ? {headers: h} :
+    {method: "POST", headers: {...h, "Content-Type": "application/json"}, body: JSON.stringify(govde)});
+  if (!r.ok && r.status === 403) throw new Error("yetki");
+  return r.json();
+}
+function bildir(m) { const t = $("#toast"); t.textContent = m; t.style.display = "block"; clearTimeout(t._z); t._z = setTimeout(() => t.style.display = "none", 5000); }
+const tarih = s => s ? new Date(s).toLocaleDateString("tr-TR") : "belirtilmemiş";
+const saatli = s => new Date(s).toLocaleString("tr-TR", {dateStyle: "medium", timeStyle: "short"});
+
+// ---------------------------------------------------------------- İlanlar
+function kart(s) {
+  const sinif = s.puan >= 75 ? "p-y" : s.puan >= 50 ? "p-o" : "p-d";
+  const kurum = s.kurum && !s.baslik.includes(s.kurum) ? kac(s.kurum) + " · " : "";
+  const kalan = s.son_tarih ? Math.ceil((new Date(s.son_tarih) - new Date(new Date().toDateString())) / 864e5) : null;
+  return `<div class="kart ${s.kontrol.length ? "kontrol" : ""}">
+    <div class="bas"><a href="${kac(s.url)}" target="_blank" rel="noopener">${kac(s.baslik)}</a>
+      ${s.bildirildi ? "" : '<span class="yeni">YENİ</span>'}<span class="puan ${sinif}">%${s.puan}</span></div>
+    <div class="meta">${kurum}Son başvuru: ${tarih(s.son_tarih)}${kalan !== null && kalan <= 3 ? ` <b>(${kalan ? kalan + " gün kaldı" : "bugün son gün"})</b>` : ""} · ${kac(s.kaynak)}</div>
+    ${ydsRozet(s.yds)}${s.kontrol.map(k => `<span class="etiket">⚠ Kontrol et: ${kac(k)}</span>`).join("")}
+    ${s.gerekceler.filter(g => !g.includes("YDS")).slice(0, 6).map(g => `<div class="gerekce ${g.startsWith("?") ? "soru" : ""}">${kac(g)}</div>`).join("")}
+    ${denetimKutusu(s.denetim)}
+  </div>`;
+}
+
+function ydsRozet(y) {
+  if (!y || !y.durum) return "";
+  if (y.durum === "yok") return '<span class="rozet iyi">🌐 YDS şartı yok</span>';
+  if (y.durum === "tercih") return `<span class="rozet iyi" title="${kac(y.alinti)}">🌐 YDS şart değil (tercih sebebi / puana katkı)</span>`;
+  if (y.durum === "gerekli") return `<span class="rozet soru" title="${kac(y.alinti)}">🌐 YDS istiyor${y.esik ? ": en az " + y.esik : ""}</span>`;
+  return '<span class="rozet soru">🌐 YDS şartı okunamadı</span>';
+}
+
+function denetimKutusu(d) {
+  if (!d || !d.karar) return "";
+  const bilgi = (d.notlar || []).filter(n => n.startsWith("✓") || n.startsWith("Genel"));
+  const baslik = d.karar === "onay" ? "Denetçi onayladı" : "Denetçi kontrol istiyor";
+  return `<div class="denetim ${d.karar}">🛡 <b>${baslik}</b>${d.karar !== "onay" && d.neden ? " · " + kac(d.neden) : ""}
+    ${d.kanit ? `<span class="dn">İlandaki şart: <q>${kac(d.kanit)}</q></span>` : ""}
+    ${bilgi.map(n => `<span class="dn">${kac(n)}</span>`).join("")}</div>`;
+}
+
+function ilanlariCiz() {
+  const r = D.sonuc, t = D.tarama, el = $("#ilanlar");
+  const ilerleme = t.calisiyor ? `<span class="ilerleme">⏳ ${kac(t.mesaj || "Taranıyor…")}</span>` : "";
+  const dugme = `<button class="dugme ana" id="tara" ${t.calisiyor ? "disabled" : ""}>${t.calisiyor ? "Taranıyor…" : "🔄 Şimdi tara"}</button>`;
+  const hata = t.hata ? `<div class="uyari">${kac(t.hata)}</div>` : "";
+  if (!r) {
+    el.innerHTML = `<div class="ozet"><div>Henüz tarama yapılmadı. İlk tarama 1–3 dakika sürer.</div><div class="bosluk"></div>${ilerleme}${dugme}</div>${hata}`;
+    $("#tara").onclick = tara; return;
+  }
+  const normal = r.uygun.filter(s => !s.kontrol.length), kontrol = r.uygun.filter(s => s.kontrol.length);
+  const yeni = r.uygun.filter(s => !s.bildirildi).length;
+  const gruplar = {};
+  for (const s of r.elenen) { const n = s.red.split(" (")[0].split(":")[0]; (gruplar[n] ??= []).push(s); }
+  const sirali = Object.entries(gruplar).sort((a, b) => b[1].length - a[1].length);
+  el.innerHTML = `
+    <div class="ozet">
+      <div><div class="s" style="color:var(--yesil)">${normal.length}</div><div class="e">denetçi onaylı</div></div>
+      <div><div class="s" style="color:var(--turuncu)">${kontrol.length}</div><div class="e">kontrol et</div></div>
+      <div><div class="s">${yeni}</div><div class="e">henüz bildirilmedi</div></div>
+      <div><div class="s">${r.toplam}</div><div class="e">ilan tarandı</div></div>
+      <div class="bosluk"></div>
+      <div class="e" style="text-align:right">Son tarama<br>${saatli(r.tarih)}</div>
+      ${dugme}
+    </div>
+    ${ilerleme ? `<p>${ilerleme}</p>` : ""}${hata}
+    ${r.hatalar.map(h => `<div class="uyari">Okunamadı: ${kac(h)}</div>`).join("")}
+    <h2>Uygun ilanlar <small>${normal.length} · seçici buldu, denetçi kadro şartlarını doğruladı</small></h2>
+    ${normal.map(kart).join("") || '<div class="bos">Profiline uyan ilan yok.</div>'}
+    ${kontrol.length ? `<h2>Kontrol et <small>${kontrol.length} · elenmedi ama türü, ili, deneyim şartı ya da bölüm ifadesi kesin değil; turuncu etikete göz at</small></h2>${kontrol.map(kart).join("")}` : ""}
+    <details><summary>Elenen ilanlar (${r.elenen.length})</summary>
+      ${sirali.map(([n, l]) => `<h2>${kac(n)} <small>${l.length}</small></h2><table>${l.map(s =>
+        `<tr><td><a href="${kac(s.url)}" target="_blank" rel="noopener" style="color:inherit">${kac(s.baslik)}</a></td><td class="n">${kac(s.red)}</td></tr>`).join("")}</table>`).join("")}
+    </details>
+    <p class="not">Şartlar ilan metninden otomatik okunur. Başvurmadan önce ilanın aslını mutlaka oku.</p>`;
+  $("#tara").onclick = tara;
+}
+
+async function tara() { await api("tara", {}); await yenile(); }
+
+// ---------------------------------------------------------------- Profil
+const GOR = [["goster", "Göster"], ["kontrol", "Kontrol et"], ["gizle", "Gizle"]];
+function secim(ad, deger) {
+  return `<span class="secim" data-ad="${ad}">${GOR.map(([k, e]) => `<button type="button" data-k="${k}" class="${k} ${k === deger ? "on" : ""}">${e}</button>`).join("")}</span>`;
+}
+
+function profilCiz() {
+  const p = taslak, S = D.sabitler, el = $("#profil");
+  el.innerHTML = `<form id="form" autocomplete="off">
+    ${D.yerel ? telefonBolumu() : ""}
+    <fieldset><legend>Eğitim</legend>
+      <div class="satir"><label class="b">Eğitim düzeyi</label><select name="egitim">${S.egitim.map(([k, e]) => `<option value="${k}" ${k === p.egitim ? "selected" : ""}>${e}</option>`).join("")}</select></div>
+      <div class="satir"><label class="b">Bölüm(ler)</label><div><input type="text" name="bolum_ham" value="${kac(p.bolum_ham)}" placeholder="Bilgisayar Mühendisliği, Yazılım Mühendisliği">
+        <p class="not">Birden fazlaysa virgülle ayır. Benzer bölüm adları otomatik eklenir.</p></div></div>
+    </fieldset>
+    <fieldset><legend>KPSS ve diğer şartlar</legend>
+      <div class="satir"><label class="b">KPSS puanları</label><div><input type="text" name="kpss_ham" value="${kac(p.kpss_ham)}" placeholder="P3=83, P94=75">
+        <p class="not">Puan türü = puan. Boş bırakırsan KPSS isteyen ilanlar elenir.</p></div></div>
+      <div class="satir"><label class="b">KPSS sınav yılı</label><input type="number" name="kpss_yili" value="${p.kpss_yili ?? ""}" placeholder="2026"></div>
+      <div class="satir"><label class="b">YDS / YÖKDİL puanı</label><input type="number" step="0.25" name="yds" value="${p.yds}"></div>
+      <div class="satir"><label class="b">Mesleki deneyim (yıl)</label><div><input type="number" min="0" max="40" name="deneyim_yili" value="${p.deneyim_yili ?? ""}" placeholder="ör. 0">
+        <p class="not">Boş bırakırsan deneyim isteyen ilanlar (ör. sözleşmeli bilişim personeli) "Kontrol et" olur; yazarsan yetmeyenler elenir.</p></div></div>
+      <div class="satir"><label class="b">Doğum yılı</label><input type="number" name="dogum_yili" value="${p.dogum_yili ?? ""}" placeholder="isteğe bağlı (yaş sınırı için)"></div>
+    </fieldset>
+    <fieldset><legend>Konum</legend>
+      <div class="satir"><label class="b">İller</label><div>
+        <select id="ilEkle"><option value="">+ il ekle…</option>${S.iller.map(i => `<option>${i}</option>`).join("")}</select>
+        <div class="iller">${p.iller.length ? p.iller.map(i => `<span class="il">${kac(i)}<button type="button" data-sil="${kac(i)}" title="Kaldır">×</button></span>`).join("") : '<span class="not">Seçilmedi: tüm Türkiye</span>'}</div></div></div>
+      <div class="satir"><label class="b">İl belirtmeyen / merkezi ilanlar</label><div>${secim("il_belirsiz", p.il_belirsiz)}
+        <p class="not">Bakanlıkların birçok ilde kadro açtığı ilanlarda il belli olmayabilir.</p></div></div>
+    </fieldset>
+    <fieldset><legend>İlan türleri</legend>
+      <div class="turler">${Object.entries(S.turler).map(([k, e]) => `<span>${kac(e)}</span>${secim("tur:" + k, p.tur_gorunum[k])}`).join("")}</div>
+      <p class="not">Kontrol et: ilan elenmez, listede ayrı bölümde turuncu etiketle gösterilir.</p>
+    </fieldset>
+    <fieldset><legend>Eleme</legend>
+      <div class="satir"><label class="b">İlgi alanı kelimeleri</label><input type="text" name="anahtar_ham" value="${kac(p.anahtar_ham)}" placeholder="bilişim, yazılım, siber"></div>
+      <div class="satir"><label class="b">İstemediğin kelimeler</label><input type="text" name="haric_ham" value="${kac(p.haric_ham)}" placeholder="güvenlik görevlisi, şoför"></div>
+      <p class="not">Bölüm şartı her zaman sıkı uygulanır: yalnız "bilgisayar" kelimesi geçen ilanlar gelmez; bölümünün adı, kadro unvanı ya da "herhangi bir bölüm" şartı aranır. Ardından denetçi her ilanı kadro satırında yeniden kontrol eder.</p>
+      <div class="satir"><label class="b">Eleme modu</label><select name="mod"><option value="esnek" ${p.mod === "esnek" ? "selected" : ""}>Esnek: KPSS yılı uymuyorsa uyar (önerilen)</option><option value="siki" ${p.mod === "siki" ? "selected" : ""}>Sıkı: KPSS yılı uymuyorsa ele</option></select></div>
+      <div class="satir"><label class="b">En düşük uyum puanı</label><input type="number" min="0" max="95" step="5" name="min_puan" value="${p.min_puan}"></div>
+    </fieldset>
+    <fieldset><legend>Telefona bildirim (günde bir kez)</legend>
+      <div class="bilgi"><b>iPhone kurulumu (bir kez):</b><ol>
+        <li>App Store'dan ücretsiz <b>ntfy</b> uygulamasını kur ve bildirim iznini ver.</li>
+        <li>Uygulamada <b>+</b> düğmesine bas, konu adına <code>${kac(p.ntfy_konu)}</code> yaz, <b>Subscribe</b> de.</li>
+        <li>Aşağıdaki <b>Deneme bildirimi</b> düğmesiyle kontrol et.</li></ol></div>
+      <div class="satir"><label class="b">ntfy konu adı</label><div><input type="text" name="ntfy_konu" value="${kac(p.ntfy_konu)}">
+        <p class="not">Bu ad bildirimlerinin adresidir; tahmin edilemez olmalı, kimseyle paylaşma.</p></div></div>
+      <div class="satir"><label class="b">Bildirim saati</label><input type="time" name="bildirim_saati" value="${p.bildirim_saati}"></div>
+      <div class="satir"><label class="b">Otomatik</label><label><input type="checkbox" id="otomatik" ${otomatik ? "checked" : ""}> Her gün bu saatte ilanları tara ve tek özet bildirim gönder</label></div>
+      <p class="not">Tarama bu bilgisayarda çalışır: o saatte bilgisayar açık olmalı (uyku modundaysa açılınca hemen çalışır). Ekranın açık olmasına gerek yok. Özet bildirimde yalnız daha önce bildirilmemiş ilanlar olur.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+        <button type="button" class="dugme" id="deneme">📱 Deneme bildirimi gönder</button>
+        <button type="button" class="dugme" id="sifirla">Bildirim geçmişini sıfırla</button></div>
+    </fieldset>
+    ${D.yerel ? "" : telefonBolumu()}
+    <div class="alt"><button class="dugme ana" id="kaydet" ${kirli ? "" : "disabled"}>Kaydet</button><span class="not" id="kirliYazi">${kirli ? (otomatik && !D.gorev ? "Günlük otomatik taramayı başlatmak için Kaydet'e bas." : "Kaydedilmemiş değişiklik var.") : ""}</span></div>
+  </form>`;
+
+  const f = $("#form");
+  const degisti = () => { kirli = true; $("#kaydet").disabled = false; $("#kirliYazi").textContent = "Kaydedilmemiş değişiklik var."; };
+  f.addEventListener("input", e => {
+    const a = e.target.name; if (!a) return;
+    taslak[a] = e.target.value; degisti();
+  });
+  $("#otomatik").onchange = e => { otomatik = e.target.checked; degisti(); };
+  f.querySelectorAll(".secim").forEach(s => s.addEventListener("click", e => {
+    const k = e.target.dataset.k; if (!k) return;
+    const ad = s.dataset.ad;
+    if (ad.startsWith("tur:")) taslak.tur_gorunum[ad.slice(4)] = k; else taslak[ad] = k;
+    s.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k)); degisti();
+  }));
+  $("#ilEkle").onchange = e => { const il = e.target.value; if (il && !taslak.iller.includes(il)) { taslak.iller.push(il); kirli = true; profilCiz(); } };
+  f.querySelectorAll("[data-sil]").forEach(b => b.onclick = () => { taslak.iller = taslak.iller.filter(i => i !== b.dataset.sil); kirli = true; profilCiz(); });
+  f.onsubmit = async e => {
+    e.preventDefault();
+    $("#kaydet").disabled = true;
+    const c = await api("profil", {profil: taslak, otomatik});
+    bildir(c.mesaj); kirli = false; taslak = null; await yenile();
+  };
+  $("#deneme").onclick = async () => {
+    if (kirli) { bildir("Önce Kaydet'e bas."); return; }
+    bildir((await api("test-bildirim", {})).mesaj);
+  };
+  $("#telAc")?.addEventListener("click", () => telefonAyarla(true));
+  $("#telKapat")?.addEventListener("click", () => telefonAyarla(false));
+  $("#telYeni")?.addEventListener("click", async () => {
+    if (!confirm("Yeni bağlantı oluşturulsun mu? Telefona eklediğin simge çalışmaz olur, yeniden eklemen gerekir.")) return;
+    bildir((await api("yeni-anahtar", {})).mesaj); profilCiz();
+  });
+  $("#sifirla").onclick = async () => {
+    if (!confirm("Bildirim geçmişi silinsin mi? Bir sonraki özette tüm uygun ilanlar yeniden gelir.")) return;
+    bildir((await api("sifirla", {})).mesaj); await yenile();
+  };
+}
+
+// ---------------------------------------------------------------- Telefon
+function telefonBolumu() {
+  const t = D.telefon;
+  if (!D.yerel) return `<fieldset><legend>📱 Telefon</legend>
+    <p class="not">Bu ekran evdeki bilgisayarında çalışan uygulamaya bağlanır: açmak için bilgisayar açık ve telefon aynı Wi-Fi'da olmalı.
+    Günlük özet bildirim ise ntfy ile her yerde gelir.</p></fieldset>`;
+  if (!t.acik) return `<fieldset><legend>📱 Telefonun ana ekranına ekle</legend>
+    <p>Telefon erişimini açınca bu ekranı iPhone'unda uygulama gibi kullanabilirsin.</p>
+    <ul class="not"><li>Telefon ile bilgisayar aynı Wi-Fi ağında olmalı ve bilgisayar açık olmalı.</li>
+    <li>Ev ağındaki cihazlar yalnız sana özel gizli bağlantıyla (QR kod) girebilir.</li>
+    <li>Uygulama bilgisayar açıldığında arka planda kendiliğinden başlar.</li></ul>
+    <button type="button" class="dugme ana" id="telAc">Telefon erişimini aç</button></fieldset>`;
+  const qr = `/api/qr.svg?t=${encodeURIComponent(t.adres || "")}`;
+  return `<fieldset><legend>📱 Telefonun ana ekranına ekle</legend>
+    ${t.adres ? `<div class="qr"><img src="${qr}" alt="Telefon bağlantısı QR kodu" onerror="this.remove()">
+      <div style="flex:1;min-width:240px"><ol>
+        <li>iPhone'un <b>aynı Wi-Fi'a</b> bağlı olsun. <b>Kamera</b> ile bu QR kodu okut, çıkan bağlantıya dokun.</li>
+        <li>Sayfa <b>Safari</b>'de açılınca alttaki <b>Paylaş</b> düğmesine (kare ve yukarı ok) dokun.</li>
+        <li><b>Ana Ekrana Ekle</b> → <b>Ekle</b>. Ana ekranda <b>Kamu İlan</b> simgesi oluşur.</li></ol>
+        <p class="not">QR okumazsa bu adresi Safari'ye yaz:<br><code class="adres">${kac(t.adres)}</code></p></div></div>`
+      : `<div class="uyari">Bilgisayarın ağ adresi bulunamadı. Wi-Fi'a bağlı olduğundan emin ol.</div>`}
+    <p class="not">Telefondan açılmıyorsa: Windows'un "Python ağ erişimi" sorusunda <b>Özel ağlar</b>'a izin verdiğinden emin ol.
+      Modem bilgisayara yeni adres verirse QR kod değişir; simgeyi yeniden ekle. Bu bağlantı şifre gibidir, kimseyle paylaşma.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+      <button type="button" class="dugme" id="telYeni">Yeni bağlantı oluştur</button>
+      <button type="button" class="dugme" id="telKapat">Telefon erişimini kapat</button></div></fieldset>`;
+}
+async function telefonAyarla(acik) {
+  const c = await api("telefon", {acik});
+  bildir(c.mesaj);
+  for (let i = 0; i < 20; i++) {  // sunucu yeni ayarla yeniden başlıyor
+    await new Promise(r => setTimeout(r, 700));
+    try { await yenile(); if (D.telefon.acik === acik) break; } catch (e) {}
+  }
+  profilCiz();
+}
+
+// ---------------------------------------------------------------- genel
+async function yenile() {
+  try { D = await api("durum"); $("#baglanti").hidden = true; }
+  catch (e) {
+    $("#baglanti").textContent = e.message === "yetki" ? "Bu bağlantı artık geçerli değil. Bilgisayardaki yeni QR kodla simgeyi yeniden ekle."
+      : "Bilgisayara bağlanılamıyor. Bilgisayar açık ve aynı Wi-Fi'da mı?";
+    $("#baglanti").hidden = false;
+    if (!D) throw e; return;
+  }
+  const ilk = !taslak;
+  if (ilk) { taslak = structuredClone(D.profil); otomatik = D.profil.otomatik; kirli = otomatik && !D.gorev; }
+  $("#gorevRozet").textContent = D.gorev ? `⏰ Her gün ${D.gorev}` : "⏸ Otomatik tarama kapalı";
+  $("#gorevRozet").className = "not";
+  ilanlariCiz();
+  if (ilk && !$("#profil").hidden) profilCiz();
+}
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("secili", x === b));
+  $("#ilanlar").hidden = b.dataset.sekme !== "ilanlar";
+  $("#profil").hidden = b.dataset.sekme !== "profil";
+  if (b.dataset.sekme === "profil") profilCiz();
+});
+
+(async () => {
+  try { await yenile(); } catch (e) { setTimeout(() => location.reload(), 5000); return; }
+  if (!D.sonuc && !D.tarama.calisiyor) tara();
+  setInterval(() => { if (D.tarama.calisiyor || document.visibilityState === "visible") yenile(); }, 3000);
+})();
+</script>
+</body>
+</html>

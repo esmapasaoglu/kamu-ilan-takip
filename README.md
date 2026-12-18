@@ -1,0 +1,126 @@
+# Kamu İlan Takip
+
+Kariyer Kapısı, SBB Kamu İlan, İŞKUR ve ilan.gov.tr'deki kamu personel alım ilanlarını her gün tarar,
+KPSS puanınıza, bölümünüze, tercih ettiğiniz illere ve diğer şartlara göre eler, uyanları telefonunuza bildirir.
+
+## Masaüstü uygulaması (önerilen)
+
+Masaüstündeki **Kamu İlan Takip** simgesine çift tıkla. Tarayıcıda uygulama ekranı açılır
+(yalnız bu bilgisayardan erişilir; internete açık değildir).
+
+- **İlanlar:** Uygun ilanlar, turuncu **Kontrol et** bölümü (türü ya da ili seçimine tam uymayanlar)
+  ve elenenler nedenleriyle. Bildirilmemiş ilanlarda **YENİ** etiketi olur. **Şimdi tara** ile hemen tarar.
+- **Profil ve Bildirim:** Eğitim, bölüm, KPSS, YDS, iller, her ilan türü için *Göster / Kontrol et / Gizle*,
+  **bildirim saati** ve günlük otomatik tarama. Değişiklikler **Kaydet** ile uygulanır.
+
+**iPhone'a bildirim (bir kez):** App Store'dan ücretsiz **ntfy** uygulamasını kur, `+` ile ekranda yazan
+konu adına abone ol, ekrandaki **Deneme bildirimi** ile kontrol et. Sonra her gün seçtiğin saatte
+yeni uygun ilanlar **tek özet bildirim** olarak gelir. O saatte bilgisayar açık olmalı (uykudaysa açılınca
+çalışır); uygulama ekranının açık olmasına gerek yoktur.
+
+Başka bir bilgisayara kurmak ya da klasörü taşıdıktan sonra kısayolu yenilemek için
+`Masaustune_Ekle.bat` dosyasına çift tıkla (gerekli paketleri kurar ve kısayolu ekler).
+
+### iPhone ana ekranına ekleme
+
+1. Bilgisayarda uygulamayı aç → **Profil ve Bildirim** → en üstteki **Telefon erişimini aç**.
+   Windows "Python ağ erişimi" diye sorarsa **Özel ağlar**'a izin ver.
+2. iPhone aynı Wi-Fi'dayken ekrandaki **QR kodu** Kamera ile okut; sayfa Safari'de açılır.
+3. Safari'de **Paylaş** (kare ve yukarı ok) → **Ana Ekrana Ekle** → **Ekle**.
+
+- Telefondaki simge, bilgisayardaki uygulamaya bağlanır: bilgisayar açık ve telefon aynı Wi-Fi'da olmalı.
+  Dışarıdayken ekran açılmaz, ama ntfy özet bildirimi her yerde gelir.
+- Telefon erişimi açıkken uygulama sürekli çalışır ve Windows açılışında arka planda kendiliğinden başlar
+  (Başlangıç klasörüne kısayol eklenir; erişimi kapatınca kaldırılır).
+- Ev ağındaki cihazlar yalnız QR koddaki gizli anahtarla girebilir. Bağlantı ev ağında şifresiz (http)
+  gider; bu yüzden yalnız güvendiğin ağlarda aç. **Yeni bağlantı oluştur** eski bağlantıları geçersiz kılar.
+- Modem bilgisayara yeni IP adresi verirse QR kod değişir; simgeyi silip yeniden ekle
+  (modemde bilgisayara sabit IP ayırırsan bu olmaz).
+
+## Komut satırı (isteğe bağlı)
+
+```powershell
+pip install -r requirements.txt
+```
+```powershell
+python -m playwright install chromium
+```
+
+| Komut | Ne yapar |
+|---|---|
+| `python main.py web` | Masaüstü uygulamasını açar (kısayol bunu çalıştırır) |
+| `python main.py calistir --kuru` | Bildirim göndermeden tarar, `veri/rapor/son.html` raporunu üretir |
+| `python main.py calistir` | Tarar, yeni uygun ilanları tek özet bildirimle gönderir |
+| `python main.py zamanla 09:00` | Her gün 09:00'da otomatik çalıştırır (Windows Görev Zamanlayıcı) |
+| `python main.py zamanla-kaldir` | Otomatik çalıştırmayı kaldırır |
+| `python main.py kurulum` / `profil` | Profili komut satırından düzenler / gösterir |
+| `python main.py test-bildirim` | Telefona deneme bildirimi |
+| `python main.py sifirla` | "Bildirildi" geçmişini siler (her şey yeniden gelir) |
+
+Her ilan bir kez bildirilir. Ekranda her ilanın uyum puanı ve gerekçeleri yer alır:
+`✓ KPSSP3 ≥ 70 (senin 75)`, `✓ bölüm: bilgisayar mühendisliği`, `⚠ Kontrol et: İl belirtilmemiş`.
+
+## Nasıl eler?
+
+Ayrıntı için [PLAN.md](PLAN.md) dosyasına bakın. Kısaca: son tarihi geçenler, hariç kelimeler, seçilmeyen ilan
+türleri, başka ildeki ilanlar, üst eğitim düzeyi isteyenler, KPSS türü uymayan ya da taban puanı yüksek olanlar,
+YDS şartını karşılamadıklarınız ve yaş sınırını aştıklarınız elenir. Kalanlar 0–100 arası puanlanır.
+`min_puan` altındakiler bildirilmez. Aynı ilan birden çok sitedeyse tek bildirim gelir.
+
+### İki aşama: seçici ve denetçi
+
+1. **Seçici** (`ilan_takip/filters.py`, `ilan_takip/bolum.py`): Yalnız bir kelimenin geçmesi yetmez
+   ("sınava bilgisayar getirilmez", "bilgisayar çıktısı", "bilgisayar destekli muhasebe" kanıt sayılmaz).
+   Şu ifadelerden biri aranır:
+   - bölümün tam adı ("bilgisayar mühendisliği");
+   - kadro unvanı ("bilgisayar mühendisi", "mühendis (bilgisayar)");
+   - genel şart ("herhangi bir lisans bölümü", "mühendislik fakültelerinin bölümleri").
+
+   Bunlardan hiçbiri bulunmazsa ilan elenir. Şart metni okunamayan ilan, başlığı alanınla ilgiliyse
+   "Kontrol et" olur, değilse elenir.
+2. **Denetçi** (`ilan_takip/denetci.py`): Seçicinin bulduğu her ilanda bölümün geçtiği kadro satırını ayırıp
+   yeniden kontrol eder:
+   - Bölüm sınav konuları arasında mı geçiyor?
+   - Kadro yüksek lisans ya da doktora istiyor mu?
+   - Kadro lise ya da önlisans düzeyinde mi?
+   - Deneyim şartı var mı?
+
+   Sonuç üç türlüdür:
+   - geçen ilan **onay** alır ve kanıt cümlesi kartta gösterilir;
+   - şüpheli olan **Kontrol et** olur;
+   - uymayan "Denetçi: …" gerekçesiyle elenir.
+
+   Profilde **mesleki deneyim** boşsa, deneyim isteyen ilanlar (sözleşmeli bilişim personeli gibi) elenmez,
+   "Kontrol et" olur.
+
+## Bilinmesi gerekenler
+- Şart metinleri otomatik okunur. **Başvurmadan önce ilanın aslını mutlaka okuyun.**
+- Görev, bilgisayar açıkken çalışır. Bilgisayar o saatte kapalıysa açılınca çalışır.
+- ilan.gov.tr'den yalnız başlık, kurum ve il alınır. Taranmış (resim) PDF'lerin metni okunamaz; bu ilanlar "detay yok" notuyla gelir.
+- Siteler yapılarını değiştirirse ilgili kaynak "okunamadı" olarak özette görünür; diğerleri çalışmaya devam eder.
+- Kayıtlar `veri/calisma.log` dosyasında, raporlar `veri/rapor/` klasöründe.
+
+## Bulut sürümü: bilgisayar kapalıyken de telefona bildirim
+
+Tarama her gün GitHub'ın sunucularında (GitHub Actions, ücretsiz) yapılır; sonuç şifrelenip GitHub Pages'te
+yayınlanır ve telefonun ana ekranına eklenen **Kamu İlan** uygulamasına doğrudan bildirim (Web Push) gelir.
+Başka bir uygulama gerekmez. iPhone'da iOS 16.4 veya üstü gerekir.
+
+**Gizlilik:** Depo herkese açıktır ama içinde yalnız kod vardır. Profilin, anahtarlar ve bildirim kodları
+GitHub'ın *gizli ayarlarında* (Secrets) durur; yayınlanan sonuç dosyası AES-256 ile şifrelidir ve yalnız
+anahtarı bilen telefon açabilir. Anahtarlar bilgisayarda `bulut_ayar.json` dosyasındadır (depoya yüklenmez).
+
+Kurulum (bir kez, `gh auth login` yapılmış olmalı):
+
+```
+python bulut/kurulum.py kur kamu-ilan-takip
+```
+
+1. Komutun sonunda verilen bağlantıyı (`…github.io/kamu-ilan-takip/#k=…`) telefonda **Safari** ile aç.
+2. **Paylaş → Ana Ekrana Ekle**. Ana ekrandaki simgeden aç, **Bildirimleri aç**'a dokun.
+3. Çıkan **bildirim kodunu** kopyala; bilgisayarda `Bulut_Bildirim_Ekle.bat`'a yapıştır.
+4. `python bulut/kurulum.py deneme` ile deneme bildirimi gönder.
+
+İş akışı her saat uyanır, Türkiye saatiyle bildirim saatin geçtiyse ve o gün tarama yapılmadıysa tarar
+(GitHub zamanlanmış işleri birkaç dakika–yarım saat gecikmeli başlatabilir). Bilgisayardaki uygulamada profili
+kaydedince buluttaki profil de güncellenir. Elle tarama: `python bulut/kurulum.py tara`.

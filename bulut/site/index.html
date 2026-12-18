@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kamu İlan Takip</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="simge.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kamu İlan">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d2128" media="(prefers-color-scheme: dark)">
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex">
+<style>
+/*STIL*/
+.panel{background:var(--kart);border:1px solid var(--cizgi);border-radius:12px;padding:12px 16px;margin:12px 0}
+.panel h3{margin:0 0 6px;font-size:15px}
+textarea.kod{width:100%;height:90px;font:12px ui-monospace,monospace;margin-top:6px}
+.yatay{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <div class="baglanti" id="baglanti" hidden></div>
+  <div class="ust"><h1>🏛️ Kamu İlan Takip</h1><span id="gorevRozet" class="not"></span></div>
+</header>
+<main>
+  <section id="bildirimPanel"></section>
+  <section id="ilanlar"><p class="not">Yükleniyor…</p></section>
+  <section id="profilPanel"></section>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+const $ = (s, k = document) => k.querySelector(s);
+const kac = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const tarih = s => s ? new Date(s).toLocaleDateString("tr-TR") : "belirtilmemiş";
+const saatli = s => s ? new Date(s).toLocaleString("tr-TR", {dateStyle: "medium", timeStyle: "short"}) : "-";
+function bildir(m) { const t = $("#toast"); t.textContent = m; t.style.display = "block"; clearTimeout(t._z); t._z = setTimeout(() => t.style.display = "none", 5000); }
+
+/*KART*/
+
+// ---------------------------------------------------------------- şifreli veri
+const ayri = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const b64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+
+function anahtar() {
+  const h = new URLSearchParams(location.hash.slice(1)).get("k");
+  if (h) localStorage.setItem("anahtar", h);
+  return h || localStorage.getItem("anahtar");
+}
+async function coz(paket, k) {
+  const key = await crypto.subtle.importKey("raw", b64(k), "AES-GCM", false, ["decrypt"]);
+  const duz = await crypto.subtle.decrypt({name: "AES-GCM", iv: b64(paket.iv)}, key, b64(paket.veri));
+  return JSON.parse(new TextDecoder().decode(duz));
+}
+
+let D = null, AYAR = {};
+async function yukle() {
+  const k = anahtar();
+  if (!k) return anahtarSor();
+  try {
+    const [v, a] = await Promise.all([
+      fetch("veri.json?t=" + Date.now(), {cache: "no-store"}).then(r => { if (!r.ok) throw new Error("veri"); return r.json(); }),
+      fetch("ayar.json?t=" + Date.now(), {cache: "no-store"}).then(r => r.ok ? r.json() : {}).catch(() => ({}))]);
+    AYAR = a;
+    D = await coz(v, k);
+    $("#baglanti").hidden = true;
+  } catch (e) {
+    if (e.name === "OperationError") return anahtarSor("Bu anahtar geçersiz. Bilgisayardaki kurulumda verilen bağlantıyı yeniden aç.");
+    $("#baglanti").textContent = "Sonuçlar alınamadı (internet bağlantını kontrol et). Son görülen liste gösteriliyor.";
+    $("#baglanti").hidden = false;
+    const eski = localStorage.getItem("sonVeri");
+    if (eski && !D) D = JSON.parse(eski);
+    if (!D) { $("#ilanlar").innerHTML = '<div class="uyari">Henüz sonuç yok. İlk tarama birkaç dakika içinde tamamlanır.</div>'; return; }
+  }
+  try { localStorage.setItem("sonVeri", JSON.stringify(D)); } catch (e) {}
+  ciz();
+}
+
+function anahtarSor(hata) {
+  $("#ilanlar").innerHTML = `<div class="panel"><h3>🔑 Erişim anahtarı</h3>
+    ${hata ? `<div class="uyari">${kac(hata)}</div>` : ""}
+    <p class="not">Sonuçlar şifreli tutulur. Kurulumda verilen bağlantıyı aç ya da bağlantının <code>#k=</code> sonrasındaki anahtarı buraya yapıştır.</p>
+    <input type="text" id="anahtarGir" placeholder="anahtar" style="width:100%">
+    <div class="yatay"><button class="dugme ana" id="anahtarKaydet">Kaydet</button></div></div>`;
+  $("#anahtarKaydet").onclick = () => { const v = $("#anahtarGir").value.trim().replace(/^.*#k=/, ""); if (v) { localStorage.setItem("anahtar", v); yukle(); } };
+}
+
+// ---------------------------------------------------------------- liste
+function ciz() {
+  const r = D.sonuc, m = D.meta || {}, el = $("#ilanlar");
+  $("#gorevRozet").textContent = `⏰ Her gün ${D.profil?.saat || "09:00"}`;
+  if (!r) { el.innerHTML = '<div class="uyari">Henüz tarama sonucu yok.</div>'; bildirimCiz(); return; }
+  const normal = r.uygun.filter(s => !s.kontrol.length), kontrol = r.uygun.filter(s => s.kontrol.length);
+  const gruplar = {};
+  for (const s of r.elenen) { const n = s.red.split(" (")[0].split(":")[0]; (gruplar[n] ??= []).push(s); }
+  const sirali = Object.entries(gruplar).sort((a, b) => b[1].length - a[1].length);
+  el.innerHTML = `
+    <div class="ozet">
+      <div><div class="s" style="color:var(--yesil)">${normal.length}</div><div class="e">denetçi onaylı</div></div>
+      <div><div class="s" style="color:var(--turuncu)">${kontrol.length}</div><div class="e">kontrol et</div></div>
+      <div><div class="s">${r.toplam}</div><div class="e">ilan tarandı</div></div>
+      <div class="bosluk"></div>
+      <div class="e" style="text-align:right">Son tarama<br>${saatli(r.tarih)}</div>
+      <button class="dugme" id="yenileDugme">↻ Yenile</button>
+    </div>
+    ${r.hatalar.map(h => `<div class="uyari">Okunamadı: ${kac(h)}</div>`).join("")}
+    ${(m.bildirim_hatalari || []).map(h => `<div class="uyari">Bildirim: ${kac(h)}</div>`).join("")}
+    <h2>Uygun ilanlar <small>${normal.length} · seçici buldu, denetçi kadro şartlarını doğruladı</small></h2>
+    ${normal.map(kart).join("") || '<div class="bos">Profiline uyan ilan yok.</div>'}
+    ${kontrol.length ? `<h2>Kontrol et <small>${kontrol.length} · turuncu etikete göz at</small></h2>${kontrol.map(kart).join("")}` : ""}
+    <details><summary>Elenen ilanlar (${r.elenen.length})</summary>
+      ${sirali.map(([n, l]) => `<h2>${kac(n)} <small>${l.length}</small></h2><table>${l.map(s =>
+        `<tr><td><a href="${kac(s.url)}" target="_blank" rel="noopener" style="color:inherit">${kac(s.baslik)}</a></td><td class="n">${kac(s.red)}</td></tr>`).join("")}</table>`).join("")}
+    </details>
+    <p class="not">Tarama her gün bulutta yapılır; bilgisayarının açık olması gerekmez. Şartlar ilan metninden otomatik okunur, başvurmadan önce ilanın aslını mutlaka oku.</p>`;
+  $("#yenileDugme").onclick = async () => { await yukle(); bildir("Güncellendi."); };
+  const p = D.profil || {};
+  $("#profilPanel").innerHTML = `<details><summary>Profil</summary><p class="not">
+    ${kac(p.bolum)} · ${kac(p.egitim)} · ${Object.entries(p.kpss || {}).map(([k, v]) => `KPSS ${k}=${v}`).join(", ")} · YDS ${p.yds} ·
+    deneyim ${p.deneyim ?? "-"} yıl · ${kac((p.iller || []).join(", ") || "tüm Türkiye")}<br>
+    Profili değiştirmek için bilgisayardaki Kamu İlan Takip uygulamasını kullan; kaydedince buluttaki profil de güncellenir.</p></details>`;
+  bildirimCiz();
+}
+
+// ---------------------------------------------------------------- bildirim izni
+async function bildirimCiz() {
+  const el = $("#bildirimPanel"), m = D?.meta || {};
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    el.innerHTML = iOS && !ayri ? `<div class="panel"><h3>📲 Ana ekrana ekle</h3>
+      <p>Bildirim alabilmek için bu sayfayı ana ekrana eklemelisin:</p>
+      <ol><li>Alttaki <b>Paylaş</b> düğmesine (kare ve yukarı ok) dokun.</li>
+      <li><b>Ana Ekrana Ekle</b> → <b>Ekle</b>.</li>
+      <li>Ana ekrandaki <b>Kamu İlan</b> simgesinden aç ve <b>Bildirimleri aç</b>'a dokun.</li></ol></div>`
+      : `<div class="panel"><p class="not">Bu tarayıcı bildirim desteklemiyor.</p></div>`;
+    return;
+  }
+  const kayit = await navigator.serviceWorker.ready;
+  const abone = await kayit.pushManager.getSubscription();
+  if (!abone) {
+    if (Notification.permission === "denied") {
+      el.innerHTML = `<div class="panel"><h3>🔕 Bildirimler kapalı</h3><p class="not">Ayarlar → Bildirimler → Kamu İlan'dan izin ver, sonra uygulamayı yeniden aç.</p></div>`;
+      return;
+    }
+    el.innerHTML = `<div class="panel"><h3>🔔 Bildirimler</h3>
+      <p>Uygun ilan çıktığında günde bir kez bu uygulamaya bildirim gelsin.</p>
+      <div class="yatay"><button class="dugme ana" id="bildirimAc">🔔 Bildirimleri aç</button></div></div>`;
+    $("#bildirimAc").onclick = bildirimAc;
+    return;
+  }
+  const kod = JSON.stringify(abone.toJSON());
+  const kayitli = (localStorage.getItem("aboneKaydedildi") === kod) && m.abone > 0;
+  el.innerHTML = kayitli ? `<div class="panel"><p style="margin:0">🔔 Bildirimler açık${m.bildirim ? ` · son bildirim ${saatli(m.bildirim.zaman)}` : ""}.</p>
+      <details><summary class="not">Bildirim kodu</summary>${kodKutusu(kod)}</details></div>`
+    : `<div class="panel"><h3>🔔 Son adım: bildirim kodunu kaydet</h3>
+      <p>Bu telefonun bildirim kodunu bir kez buluttaki ayarlara eklemek gerekiyor. Kodu kopyala ve bilgisayardaki kuruluma ilet
+      (Claude'a yapıştırabilir ya da bilgisayarda <code>Bulut_Bildirim_Ekle.bat</code> ile ekleyebilirsin).</p>
+      ${kodKutusu(kod)}
+      <div class="yatay"><button class="dugme" id="eklendi">Ekledim</button><span class="not">Buluttaki kayıtlı cihaz: ${m.abone ?? 0}</span></div></div>`;
+  $("#kopyala").onclick = async () => { try { await navigator.clipboard.writeText(kod); bildir("Kopyalandı."); } catch (e) { $("#kod").select(); bildir("Seçildi; Kopyala'ya dokun."); } };
+  $("#eklendi")?.addEventListener("click", () => { localStorage.setItem("aboneKaydedildi", kod); bildirimCiz(); });
+}
+const kodKutusu = kod => `<textarea class="kod" id="kod" readonly>${kac(kod)}</textarea>
+  <div class="yatay"><button class="dugme" id="kopyala">📋 Kodu kopyala</button></div>`;
+
+async function bildirimAc() {
+  try {
+    if (await Notification.requestPermission() !== "granted") { bildir("Bildirim izni verilmedi."); return bildirimCiz(); }
+    if (!AYAR.vapid) { bildir("Kurulum tamamlanmamış (bildirim anahtarı yok)."); return; }
+    const kayit = await navigator.serviceWorker.ready;
+    await kayit.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64(AYAR.vapid)});
+    bildirimCiz();
+  } catch (e) { bildir("Bildirim açılamadı: " + e.message); }
+}
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+yukle();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") yukle(); });
+</script>
+</body>
+</html>

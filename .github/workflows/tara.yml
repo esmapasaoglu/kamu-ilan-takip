@@ -1,0 +1,111 @@
+# Bulutta günlük tarama. Her saat uyanır; Türkiye saatiyle profildeki bildirim saati geçtiyse ve
+# bugün henüz tarama yapılmadıysa tarar, telefona tek özet bildirim gönderir ve sonucu şifreli yayınlar.
+name: Günlük tarama
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      islem:
+        description: "tara: hemen tara · deneme: yalnız deneme bildirimi"
+        type: choice
+        options: [tara, deneme]
+        default: tara
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: tarama
+  cancel-in-progress: false
+
+jobs:
+  tara:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      calis: ${{ steps.zaman.outputs.calis }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Önceki durumu al
+        run: |
+          git fetch --depth=1 origin durum 2>/dev/null && git show FETCH_HEAD:durum.json > durum.json || echo '{}' > durum.json
+
+      - name: Zamanı geldi mi?
+        id: zaman
+        env:
+          PROFIL_JSON: ${{ secrets.PROFIL_JSON }}
+          ZORLA: ${{ github.event_name == 'workflow_dispatch' && inputs.islem == 'tara' }}
+        run: python3 bulut/zaman.py durum.json >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        if: steps.zaman.outputs.calis == 'true' || inputs.islem == 'deneme'
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Paketleri kur
+        if: steps.zaman.outputs.calis == 'true' || inputs.islem == 'deneme'
+        run: pip install -r requirements.txt -r bulut/requirements.txt
+
+      - name: Deneme bildirimi
+        if: inputs.islem == 'deneme'
+        env:
+          VAPID_OZEL: ${{ secrets.VAPID_OZEL }}
+          PUSH_ABONELIKLER: ${{ secrets.PUSH_ABONELIKLER }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: python bulut/calistir.py deneme
+
+      - name: ilan.gov.tr için tarayıcı
+        if: steps.zaman.outputs.calis == 'true'
+        continue-on-error: true
+        run: python -m playwright install --with-deps chromium
+
+      - name: Önbelleği geri yükle
+        if: steps.zaman.outputs.calis == 'true'
+        uses: actions/cache@v4
+        with:
+          path: bulut_veri
+          key: veri-${{ github.run_id }}
+          restore-keys: veri-
+
+      - name: Tara ve bildir
+        if: steps.zaman.outputs.calis == 'true'
+        env:
+          PROFIL_JSON: ${{ secrets.PROFIL_JSON }}
+          SITE_ANAHTAR: ${{ secrets.SITE_ANAHTAR }}
+          VAPID_OZEL: ${{ secrets.VAPID_OZEL }}
+          VAPID_ACIK: ${{ secrets.VAPID_ACIK }}
+          PUSH_ABONELIKLER: ${{ secrets.PUSH_ABONELIKLER }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: python bulut/calistir.py tara --durum durum.json --site _site
+
+      - name: Durumu kaydet
+        if: steps.zaman.outputs.calis == 'true'
+        run: |
+          mkdir -p /tmp/durum && cp durum.json /tmp/durum/ && cd /tmp/durum
+          git init -q -b durum
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add durum.json && git commit -qm "Durum $(date -u +%F)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" durum
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.zaman.outputs.calis == 'true'
+        with:
+          path: _site
+
+  yayinla:
+    needs: tara
+    if: needs.tara.outputs.calis == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.yayin.outputs.page_url }}
+    steps:
+      - id: yayin
+        uses: actions/deploy-pages@v4
