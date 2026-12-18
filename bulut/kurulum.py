@@ -96,6 +96,12 @@ def kur(depo_adi: str) -> None:
     uzak = subprocess.run(["git", "remote", "get-url", "origin"], cwd=KOK, capture_output=True, text=True)
     if uzak.returncode != 0:
         subprocess.run(["git", "remote", "add", "origin", f"https://github.com/{depo}.git"], cwd=KOK, check=True)
+    # Yükleme gh'nin oturumuyla yapılır (iş akışı dosyası için 'workflow' izni gerekir:
+    # gerekirse önce  gh auth refresh -h github.com -s workflow)
+    subprocess.run(["git", "config", "core.longpaths", "true"], cwd=KOK, check=True)
+    subprocess.run(["git", "config", "--replace-all", "credential.https://github.com.helper", ""], cwd=KOK, check=True)
+    subprocess.run(["git", "config", "--add", "credential.https://github.com.helper", "!gh auth git-credential"],
+                   cwd=KOK, check=True)
     subprocess.run(["git", "add", "-A"], cwd=KOK, check=True)
     if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=KOK).returncode != 0:
         subprocess.run(["git", "commit", "-m", "Kamu İlan Takip bulut sürümü"], cwd=KOK, check=True)
