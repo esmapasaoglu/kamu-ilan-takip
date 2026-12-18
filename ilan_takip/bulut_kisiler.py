@@ -176,7 +176,8 @@ class Kisiler:
             (Path(t) / "havuz.json").write_text(json.dumps(paket), encoding="utf-8")
             ortak = ["-c", "user.name=kamu-ilan-takip", "-c", "user.email=kamu-ilan-takip@users.noreply.github.com",
                      "-c", "credential.https://github.com.helper=",
-                     "-c", "credential.https://github.com.helper=!gh auth git-credential"]
+                     "-c", "credential.https://github.com.helper=!gh auth git-credential",
+                     "-c", "http.postBuffer=157286400"]
             for komut in (["init", "-q", "-b", "havuz"], ["add", "havuz.json"],
                           ["commit", "-qm", f"Havuz {veri['tarih'][:10]}"],
                           ["push", "-qf", f"https://github.com/{a['depo']}.git", "havuz"]):
